@@ -3,6 +3,7 @@
   python scripts/instagram.py sync              # API de Instagram (variable IG_TOKEN); lo usa la acción instagram.yml
   python scripts/instagram.py sync --dias 30    # rehace las cifras diarias de la cuenta de los últimos 30 días
   python scripts/instagram.py sync --completo   # vuelve a pedir las métricas de todas las publicaciones, también las viejas
+  python scripts/instagram.py seguir           # cifras de las publicaciones de menos de 48 h (acción instagram-directo.yml)
   python scripts/instagram.py importar meta.csv # junta el CSV que exporta Meta Business Suite
 
 Archivos:
@@ -340,6 +341,48 @@ def sync(dias, completo=False):
         print(' -', a)
 
 
+# ------------------------------------------------------------ seguimiento de las primeras horas
+COLS_EVOL = ['id', 'fecha', 'minutos', 'visualizaciones', 'alcance', 'me_gusta', 'comentarios', 'compartidos', 'guardados', 'seguidores_ganados', 'visitas_perfil']
+
+
+def cada_cuanto(minutos):
+    """Minutos entre fotos según la edad de la publicación: 10 las 3 primeras horas, 60 hasta las 24 y 180 hasta las 48."""
+    return 10 if minutos < 180 else 60 if minutos < 1440 else 180 if minutos < 2880 else None
+
+
+def seguir():
+    """Apunta en evolucion.csv las cifras de las publicaciones de menos de 48 h, cuando les toca."""
+    if MADRID is None:
+        sys.exit('Falta la zona horaria de Madrid: pip install tzdata')
+    conectar()
+    ahora = datetime.now(timezone.utc)
+    evol = leer_csv('evolucion.csv')
+    ultima = {}
+    for e in evol:
+        ultima[e['id']] = max(ultima.get(e['id'], -1), int(e['minutos']))
+    nuevas, fotos = [], 0
+    campos = 'id,caption,media_type,media_product_type,timestamp,permalink,like_count,comments_count'
+    for m in api(f'{YO}/media', fields=campos, limit=10).get('data', []):
+        publicada = datetime.strptime(m['timestamp'], '%Y-%m-%dT%H:%M:%S%z')
+        edad = int((ahora - publicada).total_seconds() // 60)
+        paso = cada_cuanto(edad)
+        if paso is None:
+            continue
+        if m['id'] in ultima and edad - ultima[m['id']] < paso - 3:
+            continue  # aún no le toca (3 min de margen: las acciones programadas se retrasan)
+        tipo = 'reel' if m.get('media_product_type') == 'REELS' or m.get('media_type') == 'VIDEO' else 'carrusel' if m.get('media_type') == 'CAROUSEL_ALBUM' else 'foto'
+        ins = insights(m['id'], REEL if tipo == 'reel' else FEED)
+        fila = fila_publicacion(m, ins, tipo)
+        nuevas.append(fila)
+        evol.append(dict(id=m['id'], fecha=ahora.astimezone(MADRID).strftime('%Y-%m-%d %H:%M'), minutos=edad,
+                         **{k: fila.get(k) for k in COLS_EVOL[3:]}))
+        fotos += 1
+    if fotos:
+        escribir_csv('evolucion.csv', evol, COLS_EVOL)
+        juntar(nuevas)
+    print(f'{fotos} fotos de publicaciones recientes')
+
+
 # ------------------------------------------------------------ CSV de Meta Business Suite
 def clave(h):
     import unicodedata
@@ -391,6 +434,8 @@ if __name__ == '__main__':
     if len(sys.argv) >= 2 and sys.argv[1] == 'sync':
         dias = int(sys.argv[sys.argv.index('--dias') + 1]) if '--dias' in sys.argv else int(os.environ.get('DIAS') or 3)
         sync(dias, '--completo' in sys.argv)
+    elif len(sys.argv) == 2 and sys.argv[1] == 'seguir':
+        seguir()
     elif len(sys.argv) == 3 and sys.argv[1] == 'importar':
         importar(sys.argv[2])
     else:
