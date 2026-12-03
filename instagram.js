@@ -58,6 +58,8 @@ function igNormalizar(c) {
       compartidos: numero(r.compartidos), guardados: numero(r.guardados), seguidores: numero(r.seguidores_ganados),
       perfil: numero(r.visitas_perfil), tiempoMedio: numero(r.tiempo_medio_s), duracion: numero(r.duracion_s),
     };
+    // En publicaciones antiguas Instagram da a veces un alcance imposible (5 cuentas y 1.500 me gusta): no se usa.
+    if (p.alcance != null && p.meGusta != null && p.meGusta > p.alcance) { p.alcance = null; p.alcanceDudoso = true; }
     const partes = [p.meGusta, p.comentarios, p.compartidos, p.guardados].filter(x => x != null);
     p.interacciones = partes.length ? partes.reduce((a, b) => a + b, 0) : null;
     p.hashtags = (p.texto.match(/#[\p{L}\p{N}_]+/gu) || []).length;
@@ -78,8 +80,9 @@ async function igCargar() {
   if (ig.ejemplo) { ig.datos = igNormalizar(igEjemplo()); ig.origen = 'ejemplo'; ig.actualizado = new Date(); return igPintar(); }
   const t = '?t=' + Date.now();
   const leer = async (n, json) => { try { const r = await fetch(IG_RUTA + n + t, { cache: 'no-store' }); if (!r.ok) return null; return json ? r.json() : leerCSV(await r.text()); } catch (e) { return null; } };
-  const [posts, cuenta, audiencia, est] = await Promise.all([leer('publicaciones.csv'), leer('cuenta.csv'), leer('audiencia.json', 1), leer('estado.json', 1)]);
+  const [posts, cuenta, audiencia, est, hist] = await Promise.all([leer('publicaciones.csv'), leer('cuenta.csv'), leer('audiencia.json', 1), leer('estado.json', 1), leer('historial_seguidores.csv')]);
   ig.datos = igNormalizar({ posts: posts || [], cuenta: cuenta || [], audiencia, estado: est });
+  ig.datos.historial = (hist || []).map(h => ({ fecha: fecha(h.fecha), n: numero(h.nuevos) })).filter(h => h.fecha && h.n);
   ig.origen = posts || cuenta ? 'carpeta' : 'vacio'; ig.actualizado = new Date();
   igPintar();
 }
@@ -343,6 +346,7 @@ function igCrecimiento(r) {
     <div class="tarjeta c6"><div class="tarjeta-cab"><div><h2>Altas y bajas por día</h2><p class="sub">Azul, altas; coral, bajas</p></div></div>${igColumnas(c)}</div>
     <div class="tarjeta c6"><div class="tarjeta-cab"><div><h2>Alcance diario</h2><p class="sub">Cuentas distintas que vieron algo tuyo</p></div></div>${igLinea(serie('alcance'), compacto)}</div>
     <div class="tarjeta c6"><div class="tarjeta-cab"><div><h2>Visualizaciones diarias</h2><p class="sub">Veces que se vio tu contenido</p></div></div>${igLinea(serie('visualizaciones'), compacto)}</div>
+    ${igHistorial()}
     <div class="tarjeta c12"><div class="tarjeta-cab"><div><h2>Publicaciones que más seguidores trajeron</h2><p class="sub">Seguimientos desde la publicación</p></div></div>${igMini(posts, p => '+' + nf(p.seguidores))}</div>
   </div>`;
 }
@@ -372,6 +376,23 @@ function igColumnas(c) {
   </svg></div>`;
 }
 
+// Cuándo empezaron a seguirte tus seguidores actuales, por meses (del archivo de Instagram; los que se fueron no cuentan).
+function igHistorial() {
+  const h = ig.datos.historial || [];
+  if (!h.length) return '';
+  const meses = {}; h.forEach(x => { const k = `${x.fecha.getFullYear()}-${String(x.fecha.getMonth() + 1).padStart(2, '0')}`; meses[k] = (meses[k] || 0) + x.n; });
+  const claves = Object.keys(meses).sort(); const ini = claves[0].split('-').map(Number), fin = claves[claves.length - 1].split('-').map(Number);
+  const serie = []; for (let y = ini[0], m = ini[1]; y < fin[0] || (y === fin[0] && m <= fin[1]); m === 12 ? (y++, m = 1) : m++) { const k = `${y}-${String(m).padStart(2, '0')}`; serie.push({ k, y, m, n: meses[k] || 0 }); }
+  const max = Math.max(1, ...serie.map(x => x.n)), W = 900, H = 170, w = W / serie.length;
+  const top = [...serie].sort((a, b) => b.n - a.n).slice(0, 3);
+  const total = h.reduce((a, x) => a + x.n, 0);
+  return `<div class="tarjeta c12"><div class="tarjeta-cab"><div><h2>Cuándo llegaron tus seguidores actuales</h2><p class="sub">${nf(total)} seguidores, por el mes en que empezaron a seguirte. Los que se fueron no aparecen. Mejores meses: ${top.map(t => `${MESES[t.m - 1]} de ${t.y} (${nf(t.n)})`).join(', ')}.</p></div></div>
+    <div class="grafica-envoltura"><svg class="ig-linea" viewBox="0 0 ${W} ${H + 18}" role="img" aria-label="Seguidores actuales por mes de llegada">
+    ${serie.map((x, i) => { const alto = x.n / max * (H - 6); return `<rect x="${(i * w + 1).toFixed(1)}" y="${(H - alto).toFixed(1)}" width="${Math.max(1, w - 2).toFixed(1)}" height="${alto.toFixed(1)}" rx="2" fill="var(--azul)" opacity="${top.includes(x) ? 1 : .55}"><title>${MESES[x.m - 1]} de ${x.y}: ${nf(x.n)}</title></rect>`; }).join('')}
+    ${serie.filter(x => x.m === 1).map(x => { const i = serie.indexOf(x); return `<text x="${(i * w).toFixed(1)}" y="${H + 14}" class="eje">${x.y}</text>`; }).join('')}
+    </svg></div></div>`;
+}
+
 // ------------------------------------------------------------ audiencia
 function igAudiencia() {
   const el = document.getElementById('ig-audiencia');
@@ -383,7 +404,7 @@ function igAudiencia() {
     ${igKpi('Público objetivo (≈16–25)', pct(en1625, 0), '<span class="extra">estimado con 13–17 y 18–24</span>', 'oscura')}
     ${igKpi('Mujeres', a.genero ? pct((a.genero.F || 0) / Object.values(a.genero).reduce((s, v) => s + v, 1), 0) : null)}
     ${igKpi('Hombres', a.genero ? pct((a.genero.M || 0) / Object.values(a.genero).reduce((s, v) => s + v, 1), 0) : null)}
-    ${igKpi('Actualizado', a.actualizado ? fechaCorta(new Date(a.actualizado)) : null, '<span class="extra">la API da el mes en curso</span>')}
+    ${a.resumen_90 ? igKpi('Últimos 90 días', `${a.resumen_90.altas - a.resumen_90.bajas >= 0 ? '+' : '−'}${nf(Math.abs(a.resumen_90.altas - a.resumen_90.bajas))}`, `<span class="extra">+${nf(a.resumen_90.altas)} altas, −${nf(a.resumen_90.bajas)} bajas (${esc(a.resumen_90.periodo || '')})</span>`, a.resumen_90.bajas > a.resumen_90.altas ? 'atencion' : '') : igKpi('Actualizado', a.actualizado ? fechaCorta(new Date(a.actualizado)) : null, '<span class="extra">la API da el mes en curso</span>')}
     <div class="tarjeta c6"><div class="tarjeta-cab"><div><h2>Edad</h2><p class="sub">Seguidores por tramo</p></div></div>${barras(a.edad, 8)}</div>
     <div class="tarjeta c6"><div class="tarjeta-cab"><div><h2>Género</h2><p class="sub">Como lo da Instagram</p></div></div>${barras(a.genero, 3, { F: 'Mujeres', M: 'Hombres', U: 'Sin indicar' })}</div>
     <div class="tarjeta c6"><div class="tarjeta-cab"><div><h2>Ciudades</h2><p class="sub">Las diez primeras</p></div></div>${barras(a.ciudades)}</div>

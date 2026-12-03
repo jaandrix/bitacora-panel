@@ -16,6 +16,7 @@ instagram_business_basic e instagram_business_manage_insights. El token nunca se
 Solo usa la biblioteca estándar.
 """
 import csv
+from collections import Counter
 import json
 import os
 import re
@@ -89,12 +90,18 @@ def juntar(nuevas):
     viejas = leer_csv('publicaciones.csv')
     por_id = {v['id']: v for v in viejas if v.get('id')}
     por_enlace = {v['enlace']: v for v in viejas if v.get('enlace')}
+    # Respaldo por fecha y hora (al minuto): el archivo de Instagram y la API no dan el mismo id a los carruseles.
+    clave_fecha = lambda x: (x.get('fecha'), x.get('tipo') == 'historia')
+    cuenta_fechas = Counter(clave_fecha(v) for v in viejas)
+    por_fecha = {clave_fecha(v): v for v in viejas if cuenta_fechas[clave_fecha(v)] == 1}
     for n in nuevas:
-        v = por_id.get(n['id']) or por_enlace.get(n.get('enlace'))
+        v = por_id.get(n['id']) or por_enlace.get(n.get('enlace')) or por_fecha.get(clave_fecha(n))
         if v:
             for c in COLS:
                 if c in DEL_USUARIO and v.get(c):
                     continue
+                if c in ('id', 'tipo', 'enlace') and v.get(c):
+                    continue  # el id, el tipo y el enlace de la API mandan
                 if n.get(c) not in (None, ''):
                     v[c] = n[c]
         else:

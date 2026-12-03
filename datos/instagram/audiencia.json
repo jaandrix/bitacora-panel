@@ -1,0 +1,39 @@
+{
+ "edad": {
+  "13-17": 3,
+  "18-24": 1512,
+  "25-34": 1529,
+  "35-44": 274,
+  "45-54": 76,
+  "55-64": 17,
+  "65+": 38
+ },
+ "ciudades": {
+  "Madrid": 229,
+  "Barcelona": 121,
+  "Santiago": 121,
+  "Valencia": 83,
+  "Zaragoza": 62
+ },
+ "paises": {
+  "España": 2358,
+  "Argentina": 298,
+  "Chile": 201,
+  "México": 125,
+  "Colombia": 97
+ },
+ "genero": {
+  "M": 2989,
+  "F": 475
+ },
+ "resumen_90": {
+  "periodo": "4 Sep - 2 Dec",
+  "seguidores": 3467,
+  "altas": 29,
+  "bajas": 126,
+  "alcance": 2587,
+  "no_seguidores": "70.6%",
+  "visitas_perfil": 103
+ },
+ "actualizado": "2026-12-03T17:12:30+00:00"
+}
