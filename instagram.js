@@ -84,7 +84,14 @@ async function igCargar() {
   ig.datos = igNormalizar({ posts: posts || [], cuenta: cuenta || [], audiencia, estado: est });
   ig.datos.evolucion = {};
   (evol || []).forEach(e => { (ig.datos.evolucion[e.id] ||= []).push({ min: numero(e.minutos), alcance: numero(e.alcance), vis: numero(e.visualizaciones), meGusta: numero(e.me_gusta), comentarios: numero(e.comentarios), compartidos: numero(e.compartidos), guardados: numero(e.guardados), seguidores: numero(e.seguidores_ganados) }); });
-  Object.values(ig.datos.evolucion).forEach(l => l.sort((a, b) => a.min - b.min));
+  // Son totales acumulados: no pueden bajar. La API a veces devuelve 0 en una foto suelta (p. ej. envíos), así que se arrastra el máximo.
+  Object.values(ig.datos.evolucion).forEach(l => {
+    l.sort((a, b) => a.min - b.min);
+    const max = {};
+    l.forEach(p => ['alcance', 'vis', 'meGusta', 'comentarios', 'compartidos', 'guardados', 'seguidores'].forEach(k => {
+      if (p[k] != null && !isNaN(p[k])) { max[k] = Math.max(max[k] ?? 0, p[k]); p[k] = max[k]; }
+    }));
+  });
   ig.datos.historial = (hist || []).map(h => ({ fecha: fecha(h.fecha), n: numero(h.nuevos) })).filter(h => h.fecha && h.n);
   ig.origen = posts || cuenta ? 'carpeta' : 'vacio'; ig.actualizado = new Date();
   igPintar();
