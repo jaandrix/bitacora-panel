@@ -139,6 +139,8 @@ def conectar():
     if not ig:
         intentos = []
         for ruta, params, sacar in (
+            # Con el inicio de sesión unificado, «me» puede ser la propia cuenta de Instagram.
+            ('me', dict(fields='id,username,followers_count'), lambda r: [r['id']] if 'followers_count' in r or 'username' in r else []),
             ('me/accounts', dict(fields='instagram_business_account{id}'), lambda r: [p['instagram_business_account']['id'] for p in r.get('data', []) if p.get('instagram_business_account')]),
             ('me', dict(fields='instagram_business_account{id}'), lambda r: [r['instagram_business_account']['id']] if r.get('instagram_business_account') else []),
             ('me/businesses', dict(fields='owned_instagram_accounts{id},instagram_business_accounts{id}'), lambda r: [a['id'] for b in r.get('data', []) for k in ('owned_instagram_accounts', 'instagram_business_accounts') for a in b.get(k, {}).get('data', [])]),
