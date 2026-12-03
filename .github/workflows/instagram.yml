@@ -36,6 +36,7 @@ jobs:
         if: steps.hay.outputs.si == '1'
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
           DIAS: ${{ inputs.dias || '3' }}
           NUEVO_TOKEN_EN: ${{ runner.temp }}/nuevo_token
         run: python scripts/instagram.py sync ${{ inputs.completo == 'sí' && '--completo' || '' }}

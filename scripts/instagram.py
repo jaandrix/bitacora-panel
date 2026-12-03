@@ -32,6 +32,7 @@ try:
 except Exception:  # Windows sin el paquete tzdata: solo hace falta para sync (en GitHub Actions sí está)
     MADRID = None
 API = 'https://graph.instagram.com/v23.0'
+YO = 'me'  # en la API de Facebook (tokens EAA…) pasa a ser el id de la cuenta de Instagram
 RAIZ = Path(__file__).resolve().parent.parent / 'datos' / 'instagram'
 COLS = ['id', 'fecha', 'tipo', 'tema', 'original', 'texto', 'enlace', 'visualizaciones', 'alcance', 'me_gusta', 'comentarios',
         'compartidos', 'guardados', 'seguidores_ganados', 'visitas_perfil', 'tiempo_medio_s', 'duracion_s', 'notas']
@@ -126,6 +127,36 @@ def api(ruta, **params):
         raise ErrorAPI(msg) from None
 
 
+def conectar():
+    """Elige la API según el token: IGAA… → graph.instagram.com con /me; EAA… (inicio de sesión unificado,
+    usuario del sistema) → graph.facebook.com con el id de la cuenta de Instagram."""
+    global API, YO
+    if not os.environ['IG_TOKEN'].startswith('EAA'):
+        return api('me', fields='user_id,username,followers_count,follows_count,media_count')
+    API = 'https://graph.facebook.com/v23.0'
+    campos = 'id,username,followers_count,follows_count,media_count'
+    ig = os.environ.get('IG_USER_ID', '').strip()
+    if not ig:
+        intentos = []
+        for ruta, params, sacar in (
+            ('me/accounts', dict(fields='instagram_business_account{id}'), lambda r: [p['instagram_business_account']['id'] for p in r.get('data', []) if p.get('instagram_business_account')]),
+            ('me', dict(fields='instagram_business_account{id}'), lambda r: [r['instagram_business_account']['id']] if r.get('instagram_business_account') else []),
+            ('me/businesses', dict(fields='owned_instagram_accounts{id},instagram_business_accounts{id}'), lambda r: [a['id'] for b in r.get('data', []) for k in ('owned_instagram_accounts', 'instagram_business_accounts') for a in b.get(k, {}).get('data', [])]),
+        ):
+            try:
+                ids = sacar(api(ruta, **params))
+                if ids:
+                    ig = ids[0]
+                    break
+            except ErrorAPI as e:
+                intentos.append(f'{ruta}: {e}')
+        if not ig:
+            sys.exit('No encuentro la cuenta de Instagram del token. Añade el secreto IG_USER_ID con el id de la cuenta '
+                     '(sale en Meta, paso «Genera identificadores de acceso», junto a la cuenta).' + ''.join(chr(10) + '  ' + i for i in intentos))
+    YO = ig
+    return api(ig, fields=campos)
+
+
 def paginas(ruta, **params):
     datos = api(ruta, **params)
     while True:
@@ -181,13 +212,13 @@ def sync(dias, completo=False):
     avisos = []
     guardadas = {v['id'] for v in leer_csv('publicaciones.csv') if v.get('alcance')}
     limite = datetime.now(timezone.utc) - timedelta(days=30)
-    yo = api('me', fields='user_id,username,followers_count,follows_count,media_count')
+    yo = conectar()
     hoy = datetime.now(MADRID).date()
 
     # Publicaciones del feed, todas, con sus métricas.
     nuevas = []
     campos = 'id,caption,media_type,media_product_type,timestamp,permalink,like_count,comments_count'
-    for m in paginas('me/media', fields=campos, limit=50):
+    for m in paginas(f'{YO}/media', fields=campos, limit=50):
         tipo = 'reel' if m.get('media_product_type') == 'REELS' else 'carrusel' if m.get('media_type') == 'CAROUSEL_ALBUM' else 'reel' if m.get('media_type') == 'VIDEO' else 'foto'
         # Las de más de 30 días ya casi no cambian: sus métricas se piden una vez (o con --completo).
         reciente = datetime.strptime(m['timestamp'], '%Y-%m-%dT%H:%M:%S%z') > limite
@@ -195,7 +226,7 @@ def sync(dias, completo=False):
         nuevas.append(fila_publicacion(m, ins, tipo))
     # Historias: la API solo da las de las últimas 24 h.
     try:
-        for m in paginas('me/stories', fields='id,caption,media_type,timestamp,permalink'):
+        for m in paginas(f'{YO}/stories', fields='id,caption,media_type,timestamp,permalink'):
             nuevas.append(fila_publicacion(m, insights(m['id'], HIST), 'historia'))
     except ErrorAPI as e:
         avisos.append(f'historias: {e}')
@@ -212,7 +243,7 @@ def sync(dias, completo=False):
         rango = dict(period='day', metric_type='total_value', since=int(ini.timestamp()), until=int((ini + timedelta(days=1)).timestamp()))
         fila = cuenta.setdefault(dia.isoformat(), {'fecha': dia.isoformat()})
         try:
-            res = api('me/insights', metric='reach,views,total_interactions,accounts_engaged,profile_links_taps', **rango)
+            res = api(f'{YO}/insights', metric='reach,views,total_interactions,accounts_engaged,profile_links_taps', **rango)
             v = {m['name']: m.get('total_value', {}).get('value') for m in res.get('data', [])}
             fila.update(alcance=v.get('reach'), visualizaciones=v.get('views'), interacciones=v.get('total_interactions'),
                         cuentas_interaccion=v.get('accounts_engaged'), toques_enlace=v.get('profile_links_taps'))
@@ -220,7 +251,7 @@ def sync(dias, completo=False):
             avisos.append(f'cuenta {dia}: {e}')
             break
         try:
-            res = api('me/insights', metric='follows_and_unfollows', breakdown='follow_type', **rango)
+            res = api(f'{YO}/insights', metric='follows_and_unfollows', breakdown='follow_type', **rango)
             for m in res.get('data', []):
                 for b in m.get('total_value', {}).get('breakdowns', []):
                     for r in b.get('results', []):
@@ -230,7 +261,7 @@ def sync(dias, completo=False):
             if d == 1:
                 avisos.append(f'altas y bajas: {e}')
         try:
-            res = api('me/insights', metric='profile_views', **rango)
+            res = api(f'{YO}/insights', metric='profile_views', **rango)
             fila['visitas_perfil'] = next((m.get('total_value', {}).get('value') for m in res.get('data', [])), None)
         except ErrorAPI:
             pass
@@ -240,7 +271,7 @@ def sync(dias, completo=False):
     aud = leer_json('audiencia.json', {}) or {}
     for nombre, metrica in (('edad', 'age'), ('genero', 'gender'), ('ciudades', 'city'), ('paises', 'country')):
         try:
-            res = api('me/insights', metric='follower_demographics', period='lifetime', metric_type='total_value', breakdown=metrica, timeframe='this_month')
+            res = api(f'{YO}/insights', metric='follower_demographics', period='lifetime', metric_type='total_value', breakdown=metrica, timeframe='this_month')
             out = {}
             for m in res.get('data', []):
                 for b in m.get('total_value', {}).get('breakdowns', []):
@@ -252,7 +283,7 @@ def sync(dias, completo=False):
             avisos.append(f'audiencia ({nombre}): {e}')
             break
     try:
-        res = api('me/insights', metric='engaged_audience_demographics', period='lifetime', metric_type='total_value', breakdown='age', timeframe='this_month')
+        res = api(f'{YO}/insights', metric='engaged_audience_demographics', period='lifetime', metric_type='total_value', breakdown='age', timeframe='this_month')
         out = {r['dimension_values'][0]: r.get('value') for m in res.get('data', []) for b in m.get('total_value', {}).get('breakdowns', []) for r in b.get('results', [])}
         if out:
             aud['interaccion_edad'] = out
@@ -260,7 +291,7 @@ def sync(dias, completo=False):
         pass
     try:
         # Seguidores en línea: por cada día, un valor por hora UTC. Se pasa a una matriz 7 x 24 en hora de Madrid.
-        res = api('me/insights', metric='online_followers', period='lifetime')
+        res = api(f'{YO}/insights', metric='online_followers', period='lifetime')
         sumas = [[0] * 24 for _ in range(7)]
         cuentas = [[0] * 24 for _ in range(7)]
         for m in res.get('data', []):
@@ -282,11 +313,15 @@ def sync(dias, completo=False):
     # Token: se renueva (dura 60 días desde la renovación). Si cambia, se deja para que la acción guarde el secreto.
     estado = leer_json('estado.json', {}) or {}
     try:
+        if os.environ['IG_TOKEN'].startswith('EAA'):
+            raise StopIteration  # token de usuario del sistema: no caduca, no se renueva
         r = api('https://graph.instagram.com/refresh_access_token?' + urllib.parse.urlencode({'grant_type': 'ig_refresh_token', 'access_token': os.environ['IG_TOKEN']}))
         if r.get('expires_in'):
             estado['token_caduca'] = (datetime.now(timezone.utc) + timedelta(seconds=r['expires_in'])).isoformat(timespec='seconds')
         if r.get('access_token') and r['access_token'] != os.environ['IG_TOKEN'] and os.environ.get('NUEVO_TOKEN_EN'):
             Path(os.environ['NUEVO_TOKEN_EN']).write_text(r['access_token'], encoding='utf-8')
+    except StopIteration:
+        estado.pop('token_caduca', None)
     except ErrorAPI as e:
         avisos.append(f'renovar token: {e}')
     estado.update(cuenta=yo.get('username'), ultima_sync=datetime.now(timezone.utc).isoformat(timespec='seconds'), publicaciones=total, avisos=avisos[:10])
