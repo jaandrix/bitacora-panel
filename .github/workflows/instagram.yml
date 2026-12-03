@@ -1,0 +1,56 @@
+name: estadísticas de Instagram
+
+on:
+  schedule:
+    - cron: '35 */6 * * *'   # cada 6 horas (las historias solo duran 24 h en la API)
+  workflow_dispatch:
+    inputs:
+      dias:
+        description: 'Días hacia atrás de cifras de la cuenta que se rehacen'
+        default: '3'
+      completo:
+        description: 'Volver a pedir las métricas de todas las publicaciones (sí/no)'
+        default: 'no'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: datos
+  cancel-in-progress: false
+
+jobs:
+  traer:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: sin token, nada que hacer
+        id: hay
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+        run: if [ -n "$IG_TOKEN" ]; then echo "si=1" >> "$GITHUB_OUTPUT"; else echo "Falta el secreto IG_TOKEN"; fi
+      - name: traer estadísticas
+        if: steps.hay.outputs.si == '1'
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          DIAS: ${{ inputs.dias || '3' }}
+          NUEVO_TOKEN_EN: ${{ runner.temp }}/nuevo_token
+        run: python scripts/instagram.py sync ${{ inputs.completo == 'sí' && '--completo' || '' }}
+      - name: guardar el token renovado (solo si existe el secreto GH_PAT)
+        if: steps.hay.outputs.si == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          f="${{ runner.temp }}/nuevo_token"
+          if [ -s "$f" ] && [ -n "$GH_TOKEN" ]; then gh secret set IG_TOKEN --repo "$GITHUB_REPOSITORY" < "$f" && echo "IG_TOKEN renovado"; fi
+          rm -f "$f"
+      - name: guardar si hay cambios
+        if: steps.hay.outputs.si == '1'
+        run: |
+          git config user.name "panel-bitacora"
+          git config user.email "actions@users.noreply.github.com"
+          git add datos/instagram
+          git diff --cached --quiet || (git commit -m "Instagram $(date +%F' '%H:%M)" && (git push || (git pull --rebase && git push)))

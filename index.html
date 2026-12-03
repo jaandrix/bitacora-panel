@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Pulso de Bitácora</title>
+<title>Pulsos</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23242625'/%3E%3Cpath d='M10 36h11l5-14 9 24 6-16 4 6h9' fill='none' stroke='%23F5F6F0' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='54' cy='36' r='5' fill='%23C46B5D'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -398,17 +398,78 @@ dialog.eleccion label.etq { font: 500 12px var(--mono); color: var(--texto-2); }
 .uso-claude-dias { display: flex; align-items: flex-end; gap: 3px; height: 48px; }
 .uso-claude-dias i { flex: 1; background: var(--linea); border-radius: 2px 2px 0 0; }
 .uso-claude p { margin: 0; }
+/* Pulsos: dos espacios (Bitácora e Instagram) */
+.espacios { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border: 1px solid var(--linea); border-radius: 14px; background: var(--fondo); }
+.espacios button { all: unset; cursor: pointer; text-align: center; padding: 8px 4px; border-radius: 10px; font: 500 13px/1.2 var(--texto); }
+.espacios button[aria-pressed="true"] { background: var(--tinta); color: var(--superficie); }
+.espacios button:focus-visible { outline: 2px solid var(--azul); }
+.espacio { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.enlace-boton { all: unset; cursor: pointer; text-decoration: underline; color: var(--azul); }
+.ig-chip { font: 500 11px var(--mono); border: 1px solid var(--linea); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+.ig-mini { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.ig-mini li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.ig-mini .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ig-mini .t a { color: inherit; }
+.ig-mini small, .ig-sub { display: block; font: 400 12px var(--mono); color: var(--texto-2); }
+.ig-mini b { font: 600 15px var(--mono); }
+.ig-avisos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ig-avisos li { padding: 10px 14px; border-radius: 12px; border: 1px solid var(--linea); }
+.ig-avisos li.coral { background: var(--coral-palido); border-color: var(--coral); }
+.ig-avisos li.azul { background: var(--azul-fondo); border-color: var(--azul-palido); }
+.ig-hueco ol, .ig-ranking { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.ig-hueco li { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
+.ig-hueco li b { font: 600 18px var(--titulo); }
+.ig-hueco li span { color: var(--texto-2); font: 400 12px var(--mono); align-self: center; }
+.ig-hueco li i { grid-column: span 2; height: 4px; border-radius: 4px; background: var(--azul); }
+.ig-ranking li { display: flex; gap: 8px; align-items: baseline; padding-bottom: 8px; border-bottom: 1px solid var(--linea); font: 400 13px var(--mono); }
+.ig-ranking li b { font: 500 13px var(--texto); min-width: 84px; }
+.ig-ranking li span { margin-left: auto; color: var(--texto-2); font-size: 12px; }
+.ig-filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 24px; }
+.ig-buscar { padding-right: 20px; background-image: none; min-width: 220px; }
+.ig-cuenta { font: 400 12px var(--mono); color: var(--texto-2); margin-right: auto; }
+.ig-tabla td.titulo { max-width: 340px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ig-tabla td.titulo a { color: inherit; }
+.ig-mapa { overflow-x: auto; display: flex; flex-direction: column; gap: 3px; }
+.ig-mapa-fila { display: grid; grid-template-columns: 36px repeat(24, minmax(16px, 1fr)); gap: 3px; min-width: 520px; }
+.ig-mapa-fila > span { height: 26px; border-radius: 5px; background: color-mix(in srgb, var(--azul) var(--p), var(--superficie-2)); }
+.ig-mapa-fila > span.nada { background: var(--fondo); border: 1px dashed var(--linea); }
+.ig-mapa-fila > span.poco { background-image: repeating-linear-gradient(45deg, transparent 0 4px, rgba(255,255,255,.45) 4px 6px); }
+.ig-mapa-fila > span[role="rowheader"], .ig-mapa-fila.cab > span { background: none; border: 0; font: 400 11px/26px var(--mono); color: var(--texto-2); height: auto; }
+.ig-linea { display: block; width: 100%; height: auto; min-width: 420px; }
+.ig-linea .eje { font: 400 12px var(--mono); fill: var(--texto-2); }
+.ig-linea .reticula { stroke: var(--linea); stroke-opacity: .5; }
+.ig-estudio { max-width: 920px; line-height: 1.6; font-size: 14px; }
+.ig-estudio h2 { margin: 28px 0 8px; font: 600 20px/1.2 var(--titulo); }
+.ig-estudio h2:first-of-type { margin-top: 8px; }
+.ig-estudio li { margin-bottom: 6px; }
+.ig-estudio table.datos { margin: 12px 0; font-size: 13px; }
+.ig-estudio table.datos td { padding: 8px 12px; border-bottom: 1px solid var(--linea); vertical-align: top; }
+.ig-entradilla { font-size: 16px; color: var(--texto-2); margin-top: 0; }
+.ig-fuentes a { color: var(--azul); }
+.ig-archivo { display: inline-flex; align-items: center; margin-top: 8px; }
+@media (max-width: 900px) {
+  .espacios { flex: 0 0 auto; grid-template-columns: auto; margin-right: 4px; }
+  .espacios button { padding: 8px 10px; }
+  .ig-mini li { grid-template-columns: minmax(0, 1fr) auto; }
+  .ig-mini .ig-chip { display: none; }
+}
 </style>
 </head>
 <body>
 <div class="app">
   <aside class="lateral" aria-label="Navegación">
-    <div class="marca"><b>bitácora.</b><span>pulso del proyecto</span></div>
-    <nav class="nav" id="nav"></nav>
+    <div class="marca"><b>pulsos.</b><span id="marca-sub">bitácora</span></div>
+    <div class="espacios" role="group" aria-label="Apartado">
+      <button type="button" data-espacio="bitacora" aria-pressed="true">Bitácora</button>
+      <button type="button" data-espacio="instagram" aria-pressed="false">Instagram</button>
+    </div>
+    <nav class="nav" id="nav" aria-label="Bitácora"></nav>
+    <nav class="nav oculto" id="nav-ig" aria-label="Instagram"></nav>
     <div class="estado-sync" aria-live="polite"><span class="punto" id="sync-punto"></span><span id="sync-texto">Cargando datos…</span></div>
   </aside>
 
   <main>
+   <div id="espacio-bitacora" class="espacio">
     <header class="cabecera" id="cabecera">
       <div>
         <h1 id="titulo">pulso.</h1>
@@ -436,6 +497,29 @@ dialog.eleccion label.etq { font: 500 12px var(--mono); color: var(--texto-2); }
     <section id="vista-biblioteca" class="vista oculto"></section>
     <section id="vista-ajustes" class="vista oculto"></section>
     <details id="uso-claude" class="uso-claude" hidden></details>
+   </div>
+
+   <div id="espacio-instagram" class="espacio oculto">
+    <header class="cabecera" id="ig-cabecera">
+      <div>
+        <h1 id="ig-titulo">instagram.</h1>
+        <p id="ig-subtitulo"></p>
+      </div>
+      <div class="filtros">
+        <label class="vh" for="ig-periodo">Periodo</label>
+        <select class="control" id="ig-periodo"></select>
+      </div>
+    </header>
+    <div class="aviso-ejemplo" id="ig-aviso" role="status">Estás viendo datos ficticios de ejemplo. Quítalos en «datos.».</div>
+    <section id="ig-resumen" class="vista"></section>
+    <section id="ig-publicaciones" class="vista oculto"></section>
+    <section id="ig-horarios" class="vista oculto"></section>
+    <section id="ig-contenido" class="vista oculto"></section>
+    <section id="ig-crecimiento" class="vista oculto"></section>
+    <section id="ig-audiencia" class="vista oculto"></section>
+    <section id="ig-estudio" class="vista oculto"></section>
+    <section id="ig-datos" class="vista oculto"></section>
+   </div>
   </main>
 </div>
 
@@ -716,7 +800,7 @@ function pintar() {
 
   document.getElementById('nav').innerHTML = VISTAS.map(([id, etq]) => `<button type="button" data-vista="${id}"${id === estado.vista ? ' aria-current="page"' : ''}>${etq}</button>`).join('');
   VISTAS.forEach(([id]) => document.getElementById('vista-' + id).classList.toggle('oculto', id !== estado.vista));
-  document.getElementById('titulo').textContent = estado.vista === 'resumen' ? 'pulso.' : VISTAS.find(v => v[0] === estado.vista)[1];
+  document.getElementById('titulo').textContent = estado.vista === 'resumen' ? 'bitácora.' : VISTAS.find(v => v[0] === estado.vista)[1];
 
   const punto = document.getElementById('sync-punto');
   punto.className = 'punto ' + (estado.error ? 'aviso' : estado.origen === 'carpeta' ? 'vivo' : '');
@@ -1697,5 +1781,6 @@ setInterval(() => { if ((estado.vista === 'tareas' || estado.vista === 'resumen'
 document.addEventListener('visibilitychange', () => { if (!document.hidden && estado.vista === 'tareas') cargarTareas(); });
 setInterval(() => { if (estado.origen === 'carpeta' || estado.origen === 'ninguno') cargar(); }, REFRESCO_MS);
 </script>
+<script src="instagram.js?v=1"></script>
 </body>
 </html>

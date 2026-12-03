@@ -1,0 +1,4 @@
+# Flujo de publicación de Instagram: medios de otros y borradores, solo en local (el repo y la web son públicos).
+borradores/
+descargas/
+__pycache__/

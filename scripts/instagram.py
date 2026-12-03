@@ -1,0 +1,353 @@
+"""Base de datos de Instagram para Pulsos (datos/instagram/).
+
+  python scripts/instagram.py sync              # API de Instagram (variable IG_TOKEN); lo usa la acción instagram.yml
+  python scripts/instagram.py sync --dias 30    # rehace las cifras diarias de la cuenta de los últimos 30 días
+  python scripts/instagram.py sync --completo   # vuelve a pedir las métricas de todas las publicaciones, también las viejas
+  python scripts/instagram.py importar meta.csv # junta el CSV que exporta Meta Business Suite
+
+Archivos:
+  publicaciones.csv  una fila por publicación (las columnas tema, original y notas son del usuario y no se pisan)
+  cuenta.csv         una fila por día
+  audiencia.json     edad, género, ciudades, países y seguidores en línea por día y hora (hora de Madrid)
+  estado.json        última sincronización, caducidad del token y avisos
+
+Usa la API de Instagram con inicio de sesión de Instagram (graph.instagram.com): cuenta profesional y permisos
+instagram_business_basic e instagram_business_manage_insights. El token nunca se escribe en el repositorio.
+Solo usa la biblioteca estándar.
+"""
+import csv
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+try:
+    MADRID = ZoneInfo('Europe/Madrid')
+except Exception:  # Windows sin el paquete tzdata: solo hace falta para sync (en GitHub Actions sí está)
+    MADRID = None
+API = 'https://graph.instagram.com/v23.0'
+RAIZ = Path(__file__).resolve().parent.parent / 'datos' / 'instagram'
+COLS = ['id', 'fecha', 'tipo', 'tema', 'original', 'texto', 'enlace', 'visualizaciones', 'alcance', 'me_gusta', 'comentarios',
+        'compartidos', 'guardados', 'seguidores_ganados', 'visitas_perfil', 'tiempo_medio_s', 'duracion_s', 'notas']
+DEL_USUARIO = ('tema', 'original', 'notas')
+COLS_CUENTA = ['fecha', 'seguidores', 'siguiendo', 'publicaciones', 'alcance', 'visualizaciones', 'interacciones',
+               'cuentas_interaccion', 'visitas_perfil', 'toques_enlace', 'altas', 'bajas']
+
+PALABRAS = {  # igual que igTemaDe en instagram.js
+    'videojuegos': r'\b(gta|nintendo|switch|playstation|ps5|ps6|xbox|steam|fortnite|minecraft|valorant|lol|league|cod|call of duty|fifa|ea ?fc|pokemon|pokémon|zelda|mario|gamer|videojuego|juegazo|elden|roblox|twitch|streamer|game ?pass|ubisoft|rockstar)\b',
+    'deportes': r'\b(f[uú]tbol|liga|laliga|champions|bar[cç]a|real madrid|atleti|mbapp[eé]|vin[ií]cius|lamine|messi|cristiano|f1|alonso|nadal|alcaraz|nba|mundial|eurocopa|selecci[oó]n)\b',
+    'internacional': r'\b(trump|biden|eeuu|ee\.uu|usa|rusia|putin|ucrania|china|israel|gaza|ir[aá]n|corea|europa|ue|otan|macron|milei|maduro|venezuela|onu)\b',
+    'nacional': r'\b(espa[ñn]a|gobierno|s[aá]nchez|feij[oó]o|abascal|ayuso|psoe|pp|vox|sumar|podemos|congreso|moncloa|rey|felipe|catalu[ñn]a|dana|renfe|hacienda|alquiler)\b',
+    'famosos': r'\b(famos[oa]|cantante|actor|actriz|influencer|ibai|rosal[ií]a|shakira|bad bunny|quevedo|aitana|taylor|kardashian|drake|kanye|ye|bizarrap|operaci[oó]n triunfo|ot|gran hermano|supervivientes|broncano|la revuelta|el hormiguero|tiktoker|youtuber|famoseo)\b',
+}
+
+
+def tema_de(texto):
+    for k, r in PALABRAS.items():
+        if re.search(r, texto or '', re.I):
+            return k
+    return 'actualidad' if re.search(r'\b(hoy|[uú]ltima hora|noticia|breaking)\b', texto or '', re.I) else 'otros'
+
+
+# ------------------------------------------------------------ archivos
+def leer_csv(nombre):
+    p = RAIZ / nombre
+    if not p.exists():
+        return []
+    with p.open(encoding='utf-8-sig', newline='') as f:
+        return list(csv.DictReader(f))
+
+
+def escribir_csv(nombre, filas, cols):
+    RAIZ.mkdir(parents=True, exist_ok=True)
+    with (RAIZ / nombre).open('w', encoding='utf-8', newline='') as f:
+        w = csv.DictWriter(f, fieldnames=cols, extrasaction='ignore', lineterminator='\n')
+        w.writeheader()
+        for fila in filas:
+            w.writerow({c: '' if fila.get(c) is None else fila.get(c) for c in cols})
+
+
+def leer_json(nombre, defecto=None):
+    p = RAIZ / nombre
+    return json.loads(p.read_text(encoding='utf-8')) if p.exists() else defecto
+
+
+def escribir_json(nombre, datos):
+    RAIZ.mkdir(parents=True, exist_ok=True)
+    (RAIZ / nombre).write_text(json.dumps(datos, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+
+
+def juntar(nuevas):
+    """Mezcla publicaciones nuevas con las guardadas: las métricas se actualizan, lo del usuario se conserva."""
+    viejas = leer_csv('publicaciones.csv')
+    por_id = {v['id']: v for v in viejas if v.get('id')}
+    por_enlace = {v['enlace']: v for v in viejas if v.get('enlace')}
+    for n in nuevas:
+        v = por_id.get(n['id']) or por_enlace.get(n.get('enlace'))
+        if v:
+            for c in COLS:
+                if c in DEL_USUARIO and v.get(c):
+                    continue
+                if n.get(c) not in (None, ''):
+                    v[c] = n[c]
+        else:
+            fila = {c: n.get(c, '') for c in COLS}
+            por_id[fila['id']] = fila
+            if fila.get('enlace'):
+                por_enlace[fila['enlace']] = fila
+    todas = list({id(v): v for v in list(por_id.values()) + viejas}.values())
+    todas.sort(key=lambda x: x.get('fecha') or '')
+    escribir_csv('publicaciones.csv', todas, COLS)
+    return len(todas)
+
+
+# ------------------------------------------------------------ API
+class ErrorAPI(Exception):
+    pass
+
+
+def api(ruta, **params):
+    params['access_token'] = os.environ['IG_TOKEN']
+    url = ruta if ruta.startswith('http') else f'{API}/{ruta}?{urllib.parse.urlencode(params)}'
+    try:
+        with urllib.request.urlopen(url, timeout=40) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.load(e).get('error', {}).get('message', str(e))
+        except Exception:
+            msg = str(e)
+        raise ErrorAPI(msg) from None
+
+
+def paginas(ruta, **params):
+    datos = api(ruta, **params)
+    while True:
+        yield from datos.get('data', [])
+        sig = datos.get('paging', {}).get('next')
+        if not sig:
+            return
+        with urllib.request.urlopen(sig, timeout=40) as r:
+            datos = json.load(r)
+
+
+def insights(media_id, metricas):
+    """Pide métricas y, si alguna no vale para ese tipo de publicación, prueba con menos."""
+    pedir = list(metricas)
+    while pedir:
+        try:
+            res = api(f'{media_id}/insights', metric=','.join(pedir))
+            return {m['name']: (m.get('values') or [{}])[0].get('value', m.get('total_value', {}).get('value')) for m in res.get('data', [])}
+        except ErrorAPI as e:
+            malas = [m for m in pedir if m in str(e)]
+            if not malas:
+                # Sin pista de cuál falla: quita la última opcional.
+                malas = [pedir[-1]]
+            pedir = [m for m in pedir if m not in malas]
+    return {}
+
+
+def a_madrid(ts):
+    return datetime.strptime(ts, '%Y-%m-%dT%H:%M:%S%z').astimezone(MADRID)
+
+
+FEED = ['reach', 'views', 'likes', 'comments', 'shares', 'saved', 'follows', 'profile_visits', 'total_interactions']
+REEL = ['reach', 'views', 'likes', 'comments', 'shares', 'saved', 'ig_reels_avg_watch_time', 'total_interactions']
+HIST = ['reach', 'views', 'replies', 'shares', 'follows', 'profile_visits', 'navigation']
+
+
+def fila_publicacion(m, ins, tipo):
+    f = a_madrid(m['timestamp'])
+    texto = (m.get('caption') or '').replace('\r', ' ').strip()
+    return {
+        'id': m['id'], 'fecha': f.strftime('%Y-%m-%d %H:%M'), 'tipo': tipo, 'tema': tema_de(texto), 'texto': texto,
+        'enlace': m.get('permalink', ''), 'visualizaciones': ins.get('views'), 'alcance': ins.get('reach'),
+        'me_gusta': ins.get('likes', m.get('like_count')), 'comentarios': ins.get('comments', m.get('comments_count')),
+        'compartidos': ins.get('shares'), 'guardados': ins.get('saved'), 'seguidores_ganados': ins.get('follows'),
+        'visitas_perfil': ins.get('profile_visits'),
+        'tiempo_medio_s': round(ins['ig_reels_avg_watch_time'] / 1000, 1) if ins.get('ig_reels_avg_watch_time') else None,
+    }
+
+
+def sync(dias, completo=False):
+    if MADRID is None:
+        sys.exit('Falta la zona horaria de Madrid: pip install tzdata')
+    avisos = []
+    guardadas = {v['id'] for v in leer_csv('publicaciones.csv') if v.get('alcance')}
+    limite = datetime.now(timezone.utc) - timedelta(days=30)
+    yo = api('me', fields='user_id,username,followers_count,follows_count,media_count')
+    hoy = datetime.now(MADRID).date()
+
+    # Publicaciones del feed, todas, con sus métricas.
+    nuevas = []
+    campos = 'id,caption,media_type,media_product_type,timestamp,permalink,like_count,comments_count'
+    for m in paginas('me/media', fields=campos, limit=50):
+        tipo = 'reel' if m.get('media_product_type') == 'REELS' else 'carrusel' if m.get('media_type') == 'CAROUSEL_ALBUM' else 'reel' if m.get('media_type') == 'VIDEO' else 'foto'
+        # Las de más de 30 días ya casi no cambian: sus métricas se piden una vez (o con --completo).
+        reciente = datetime.strptime(m['timestamp'], '%Y-%m-%dT%H:%M:%S%z') > limite
+        ins = insights(m['id'], REEL if tipo == 'reel' else FEED) if completo or reciente or m['id'] not in guardadas else {}
+        nuevas.append(fila_publicacion(m, ins, tipo))
+    # Historias: la API solo da las de las últimas 24 h.
+    try:
+        for m in paginas('me/stories', fields='id,caption,media_type,timestamp,permalink'):
+            nuevas.append(fila_publicacion(m, insights(m['id'], HIST), 'historia'))
+    except ErrorAPI as e:
+        avisos.append(f'historias: {e}')
+    total = juntar(nuevas)
+
+    # Cifras de la cuenta por día.
+    cuenta = {c['fecha']: c for c in leer_csv('cuenta.csv')}
+    hoy_s = hoy.isoformat()
+    cuenta.setdefault(hoy_s, {'fecha': hoy_s}).update(
+        seguidores=yo.get('followers_count'), siguiendo=yo.get('follows_count'), publicaciones=yo.get('media_count'))
+    for d in range(1, dias + 1):
+        dia = hoy - timedelta(days=d)
+        ini = datetime(dia.year, dia.month, dia.day, tzinfo=MADRID)
+        rango = dict(period='day', metric_type='total_value', since=int(ini.timestamp()), until=int((ini + timedelta(days=1)).timestamp()))
+        fila = cuenta.setdefault(dia.isoformat(), {'fecha': dia.isoformat()})
+        try:
+            res = api('me/insights', metric='reach,views,total_interactions,accounts_engaged,profile_links_taps', **rango)
+            v = {m['name']: m.get('total_value', {}).get('value') for m in res.get('data', [])}
+            fila.update(alcance=v.get('reach'), visualizaciones=v.get('views'), interacciones=v.get('total_interactions'),
+                        cuentas_interaccion=v.get('accounts_engaged'), toques_enlace=v.get('profile_links_taps'))
+        except ErrorAPI as e:
+            avisos.append(f'cuenta {dia}: {e}')
+            break
+        try:
+            res = api('me/insights', metric='follows_and_unfollows', breakdown='follow_type', **rango)
+            for m in res.get('data', []):
+                for b in m.get('total_value', {}).get('breakdowns', []):
+                    for r in b.get('results', []):
+                        clave = 'altas' if r['dimension_values'][0] == 'FOLLOWER' else 'bajas'
+                        fila[clave] = r.get('value')
+        except ErrorAPI as e:
+            if d == 1:
+                avisos.append(f'altas y bajas: {e}')
+        try:
+            res = api('me/insights', metric='profile_views', **rango)
+            fila['visitas_perfil'] = next((m.get('total_value', {}).get('value') for m in res.get('data', [])), None)
+        except ErrorAPI:
+            pass
+    escribir_csv('cuenta.csv', sorted(cuenta.values(), key=lambda x: x['fecha']), COLS_CUENTA)
+
+    # Audiencia (necesita 100 seguidores o más).
+    aud = leer_json('audiencia.json', {}) or {}
+    for nombre, metrica in (('edad', 'age'), ('genero', 'gender'), ('ciudades', 'city'), ('paises', 'country')):
+        try:
+            res = api('me/insights', metric='follower_demographics', period='lifetime', metric_type='total_value', breakdown=metrica, timeframe='this_month')
+            out = {}
+            for m in res.get('data', []):
+                for b in m.get('total_value', {}).get('breakdowns', []):
+                    for r in b.get('results', []):
+                        out[r['dimension_values'][0]] = r.get('value')
+            if out:
+                aud[nombre] = out
+        except ErrorAPI as e:
+            avisos.append(f'audiencia ({nombre}): {e}')
+            break
+    try:
+        res = api('me/insights', metric='engaged_audience_demographics', period='lifetime', metric_type='total_value', breakdown='age', timeframe='this_month')
+        out = {r['dimension_values'][0]: r.get('value') for m in res.get('data', []) for b in m.get('total_value', {}).get('breakdowns', []) for r in b.get('results', [])}
+        if out:
+            aud['interaccion_edad'] = out
+    except ErrorAPI:
+        pass
+    try:
+        # Seguidores en línea: por cada día, un valor por hora UTC. Se pasa a una matriz 7 x 24 en hora de Madrid.
+        res = api('me/insights', metric='online_followers', period='lifetime')
+        sumas = [[0] * 24 for _ in range(7)]
+        cuentas = [[0] * 24 for _ in range(7)]
+        for m in res.get('data', []):
+            for v in m.get('values', []):
+                fin = datetime.strptime(v['end_time'], '%Y-%m-%dT%H:%M:%S%z')
+                base = (fin - timedelta(days=1)).replace(hour=0, minute=0, second=0)
+                for h, n in (v.get('value') or {}).items():
+                    t = (base + timedelta(hours=int(h))).astimezone(MADRID)
+                    sumas[t.weekday()][t.hour] += n or 0
+                    cuentas[t.weekday()][t.hour] += 1
+        if any(any(f) for f in cuentas):
+            aud['activos'] = [[round(sumas[d][h] / cuentas[d][h]) if cuentas[d][h] else 0 for h in range(24)] for d in range(7)]
+    except ErrorAPI as e:
+        avisos.append(f'seguidores en línea: {e}')
+    if aud:
+        aud['actualizado'] = datetime.now(timezone.utc).isoformat(timespec='seconds')
+        escribir_json('audiencia.json', aud)
+
+    # Token: se renueva (dura 60 días desde la renovación). Si cambia, se deja para que la acción guarde el secreto.
+    estado = leer_json('estado.json', {}) or {}
+    try:
+        r = api('https://graph.instagram.com/refresh_access_token?' + urllib.parse.urlencode({'grant_type': 'ig_refresh_token', 'access_token': os.environ['IG_TOKEN']}))
+        if r.get('expires_in'):
+            estado['token_caduca'] = (datetime.now(timezone.utc) + timedelta(seconds=r['expires_in'])).isoformat(timespec='seconds')
+        if r.get('access_token') and r['access_token'] != os.environ['IG_TOKEN'] and os.environ.get('NUEVO_TOKEN_EN'):
+            Path(os.environ['NUEVO_TOKEN_EN']).write_text(r['access_token'], encoding='utf-8')
+    except ErrorAPI as e:
+        avisos.append(f'renovar token: {e}')
+    estado.update(cuenta=yo.get('username'), ultima_sync=datetime.now(timezone.utc).isoformat(timespec='seconds'), publicaciones=total, avisos=avisos[:10])
+    escribir_json('estado.json', estado)
+    print(f'@{yo.get("username")}: {total} publicaciones, {len(avisos)} avisos')
+    for a in avisos:
+        print(' -', a)
+
+
+# ------------------------------------------------------------ CSV de Meta Business Suite
+def clave(h):
+    import unicodedata
+    h = unicodedata.normalize('NFD', h.strip().lower())
+    return re.sub(r'\s+', '_', ''.join(c for c in h if unicodedata.category(c) != 'Mn'))
+
+
+def importar(ruta):
+    with open(ruta, encoding='utf-8-sig', newline='') as f:
+        muestra = f.read(4096)
+        f.seek(0)
+        sep = ';' if muestra.split('\n')[0].count(';') > muestra.split('\n')[0].count(',') else ','
+        filas = [{clave(k): (v or '').strip() for k, v in r.items() if k} for r in csv.DictReader(f, delimiter=sep)]
+    if not filas:
+        sys.exit('CSV vacío')
+    ks = list(filas[0].keys())
+
+    def busca(*pats):
+        return next((k for k in ks if any(re.search(p, k) for p in pats)), None)
+    c = dict(id=busca(r'^post_id$', 'identificador'), texto=busca(r'^description$', r'^descripcion$'),
+             fecha=busca('publish_time', 'hora_de_publicacion', 'fecha_de_publicacion'), enlace=busca('permalink', 'enlace_permanente'),
+             tipo=busca('post_type', 'tipo_de_publicacion'), vis=busca(r'^views$', r'^visualizaciones$', r'^impressions$', r'^impresiones$'),
+             alc=busca(r'^reach$', r'^alcance$'), mg=busca(r'^likes$', r'^me_gusta$'), com=busca(r'^comments$', r'^comentarios$'),
+             comp=busca(r'^shares$', 'compartid'), gua=busca(r'^saves$', 'guardad'), seg=busca(r'^follows$', 'seguimientos'), dur=busca('duration', 'duracion'))
+    ingles = bool(busca('publish_time'))
+
+    def fecha(v):
+        m = re.match(r'^(\d{1,2})/(\d{1,2})/(\d{4})\s+(\d{1,2}):(\d{2})', v or '')
+        if not m:
+            return v
+        a, b = int(m[1]), int(m[2])
+        mmdd = False if a > 12 else True if b > 12 else ingles
+        dd, mm = (b, a) if mmdd else (a, b)
+        return f'{m[3]}-{mm:02d}-{dd:02d} {int(m[4]):02d}:{m[5]}'
+
+    def tipo(t):
+        t = (t or '').lower()
+        return 'carrusel' if re.search('carousel|carrusel', t) else 'reel' if re.search('reel|video|vídeo', t) else 'historia' if re.search('stor|histori', t) else 'foto'
+    g = lambda f, k: f.get(c[k], '') if c[k] else ''
+    nuevas = [dict(id=g(f, 'id') or g(f, 'enlace'), fecha=fecha(g(f, 'fecha')), tipo=tipo(g(f, 'tipo')), tema=tema_de(g(f, 'texto')),
+                   texto=g(f, 'texto'), enlace=g(f, 'enlace'), visualizaciones=g(f, 'vis'), alcance=g(f, 'alc'), me_gusta=g(f, 'mg'),
+                   comentarios=g(f, 'com'), compartidos=g(f, 'comp'), guardados=g(f, 'gua'), seguidores_ganados=g(f, 'seg'), duracion_s=g(f, 'dur'))
+              for f in filas]
+    nuevas = [n for n in nuevas if n['id'] and n['fecha']]
+    print(f'{len(nuevas)} publicaciones leídas; {juntar(nuevas)} en total')
+
+
+if __name__ == '__main__':
+    if len(sys.argv) >= 2 and sys.argv[1] == 'sync':
+        dias = int(sys.argv[sys.argv.index('--dias') + 1]) if '--dias' in sys.argv else int(os.environ.get('DIAS') or 3)
+        sync(dias, '--completo' in sys.argv)
+    elif len(sys.argv) == 3 and sys.argv[1] == 'importar':
+        importar(sys.argv[2])
+    else:
+        sys.exit(__doc__)
