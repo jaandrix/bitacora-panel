@@ -401,7 +401,7 @@ function igCrecimiento(r) {
     ${igKpi('Visitas al perfil', igSuma(c, 'perfil') != null ? compacto(igSuma(c, 'perfil')) : null)}
     ${igKpi('Toques en el enlace', igSuma(c, 'enlace') != null ? nf(igSuma(c, 'enlace')) : null)}
     <div class="tarjeta c6"><div class="tarjeta-cab"><div><h2>Seguidores</h2><p class="sub">Total por día</p></div></div>${igLinea(serie('seguidores'), nf)}</div>
-    <div class="tarjeta c6"><div class="tarjeta-cab"><div><h2>Altas y bajas por día</h2><p class="sub">Azul, altas; coral, bajas</p></div></div>${igColumnas(c)}</div>
+    <div class="tarjeta c6"><div class="tarjeta-cab"><div><h2>Altas y bajas por día</h2><p class="sub">Naranja, altas; rojo, bajas</p></div></div>${igColumnas(c)}</div>
     <div class="tarjeta c6"><div class="tarjeta-cab"><div><h2>Alcance diario</h2><p class="sub">Cuentas distintas que vieron algo tuyo</p></div></div>${igLinea(serie('alcance'), compacto)}</div>
     <div class="tarjeta c6"><div class="tarjeta-cab"><div><h2>Visualizaciones diarias</h2><p class="sub">Veces que se vio tu contenido</p></div></div>${igLinea(serie('visualizaciones'), compacto)}</div>
     ${igHistorial()}
@@ -653,6 +653,16 @@ document.addEventListener('change', ev => {
   else if (id === 'ig-importar' && ev.target.files[0]) igImportar(ev.target.files[0]);
 });
 let igBusca; document.addEventListener('input', ev => { if (ev.target.id !== 'ig-f-q') return; clearTimeout(igBusca); igBusca = setTimeout(() => { ig.filtro.q = ev.target.value; const pos = ev.target.selectionStart; igPintar(); const q = document.getElementById('ig-f-q'); q.focus(); q.setSelectionRange(pos, pos); }, 250); });
+
+// En el móvil la barra de secciones se desplaza en horizontal: deja a la vista la sección activa.
+function centrarNav() {
+  if (innerWidth > 900) return;
+  document.querySelectorAll('.nav:not(.oculto) [aria-current="page"]').forEach(b => {
+    const nav = b.parentElement; nav.scrollTo({ left: b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' });
+  });
+}
+document.addEventListener('click', ev => { if (ev.target.closest('[data-vista],[data-ir],[data-ig],[data-espacio]')) setTimeout(centrarNav, 0); });
+addEventListener('load', () => setTimeout(centrarNav, 300));
 
 // Cambio entre los dos espacios de Pulsos: Bitácora (todo lo de antes) e Instagram.
 function ponerEspacio(e) {

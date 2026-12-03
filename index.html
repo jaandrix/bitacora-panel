@@ -559,6 +559,44 @@ table.datos td.titulo { font-size: 12.5px; }
 @keyframes ig-latido { to { box-shadow: 0 0 0 8px rgba(226,117,58,0); } }
 @media (prefers-reduced-motion: reduce) { .ig-pulso { animation: none; } }
 @media (max-width: 900px) { .ig-vivo-cuerpo { grid-template-columns: 1fr; } }
+/* Móvil: barra fija abajo (apartado + secciones), contenido a todo el ancho */
+@media (max-width: 900px) {
+  .app { display: block; padding: 10px 12px calc(118px + env(safe-area-inset-bottom)); }
+  .lateral { position: fixed; inset: auto 0 0 0; top: auto; height: auto; z-index: 20; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; border-bottom: 0; box-shadow: 0 -6px 24px rgba(29,28,26,.08); }
+  .marca, .estado-sync { display: none; }
+  .espacios { display: grid; grid-template-columns: 1fr 1fr; width: 100%; margin: 0; }
+  .espacios button { padding: 7px 4px; }
+  .nav { flex-direction: row; width: 100%; overflow-x: auto; gap: 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav button { flex: 0 0 auto; justify-content: center; padding: 8px 12px; scroll-snap-align: start; }
+  main, .espacio { gap: 12px; }
+  .cabecera { position: sticky; top: 0; margin: 0 -12px; padding: 10px 12px; flex-wrap: nowrap; align-items: center; }
+  .cabecera.pegada { box-shadow: 0 1px 0 var(--linea); }
+  .cabecera > div:first-child { min-width: 0; }
+  .cabecera h1 { font-size: 19px; }
+  .cabecera p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+  .filtros { flex-wrap: nowrap; }
+  .control { max-width: 150px; }
+  .rejilla { gap: 10px; }
+  .c3 { grid-column: span 6; } .c4, .c5, .c6, .c7, .c8, .c12 { grid-column: span 12; }
+  .tarjeta { padding: 14px; border-radius: 14px; }
+  .kpi .valor { font-size: 21px; } .kpi .valor.texto { font-size: 17px; }
+  .kpi .fila { gap: 4px; }
+  .tarjeta-cab { flex-wrap: wrap; }
+  .ig-filtros { gap: 6px; } .ig-filtros .control { max-width: none; flex: 1 1 140px; } .ig-buscar { min-width: 0; flex: 1 1 100%; }
+  .ig-tabla td.titulo { max-width: 180px; }
+  .ig-mini .t { font-size: 12px; }
+  .ig-estudio { font-size: 12.5px; }
+  .ig-estudio table.datos td { padding: 6px 8px; }
+  .aviso-ejemplo { font-size: 11.5px; }
+  dialog.eleccion { padding: 20px; }
+  .ig-linea { min-width: 0; }
+  .cabecera:has(.filtros .control ~ .control) { flex-wrap: wrap; row-gap: 8px; }
+  .cabecera:has(.filtros .control ~ .control) .filtros { width: 100%; }
+  .cabecera:has(.filtros .control ~ .control) .control { flex: 1 1 0; max-width: none; }
+}
+@media (max-width: 380px) { .c3 { grid-column: span 12; } }
 </style>
 </head>
 <body>
@@ -1888,6 +1926,6 @@ setInterval(() => { if ((estado.vista === 'tareas' || estado.vista === 'resumen'
 document.addEventListener('visibilitychange', () => { if (!document.hidden && estado.vista === 'tareas') cargarTareas(); });
 setInterval(() => { if (estado.origen === 'carpeta' || estado.origen === 'ninguno') cargar(); }, REFRESCO_MS);
 </script>
-<script src="instagram.js?v=3"></script>
+<script src="instagram.js?v=4"></script>
 </body>
 </html>
