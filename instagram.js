@@ -225,7 +225,7 @@ function igA(lista, k, m) {
 }
 function igCurva(lista, k) {
   const pts = (lista || []).filter(x => x[k] != null);
-  if (pts.length < 2) return `<div class="vacio-grande">${sinDatos('La primera foto llega a los 10 minutos de publicar')}</div>`;
+  if (pts.length < 2) return `<div class="vacio-grande">${sinDatos(pts.length ? 'La curva aparece con la segunda foto, unos 10 minutos después' : 'La primera foto llega a los 10 minutos de publicar')}</div>`;
   const W = 520, H = 150, L = 44, B = 20, maxX = Math.max(60, pts[pts.length - 1].min), maxY = Math.max(1, ...pts.map(p => p[k]));
   const X = m => L + m / maxX * (W - L - 8), Y = v => 6 + (1 - v / maxY) * (H - B - 12);
   const linea = pts.map(p => `${X(p.min).toFixed(1)},${Y(p[k]).toFixed(1)}`).join(' ');
@@ -253,7 +253,7 @@ function igDirecto() {
     const l = ev[p.id], ult = l[l.length - 1], edad = Math.round((new Date() - p.fecha) / 6e4);
     const h1 = k => igA(l, k, 60);
     return `<div class="tarjeta c12 ig-vivo"><div class="tarjeta-cab"><div><h2><span class="ig-pulso" aria-hidden="true"></span>${esc(p.texto.slice(0, 80) || '(sin texto)')}</h2>
-      <p class="sub">${IG_TIPOS[p.tipo]}, publicada ${fechaCorta(p.fecha)} a las ${igHora(p.fecha)}, hace ${edad < 120 ? edad + ' min' : nf(edad / 60, 1) + ' h'}. ${l.length} fotos; la última a los ${ult.min} min.</p></div>
+      <p class="sub">${IG_TIPOS[p.tipo]}, publicada ${fechaCorta(p.fecha)} a las ${igHora(p.fecha)}, hace ${edad < 120 ? edad + ' min' : nf(edad / 60, 1) + ' h'}. ${l.length} ${l.length === 1 ? 'foto' : 'fotos'}; la última a los ${ult.min} min.</p></div>
       ${p.enlace ? `<a class="boton" href="${esc(p.enlace)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none;color:inherit">ver en Instagram</a>` : ''}</div>
       <div class="ig-vivo-cuerpo"><div>${igCurva(l, 'alcance')}</div>
       <div class="ig-datos"><h3>Primera hora</h3>${cifra('Alcance', h1('alcance'), bA)}${cifra('Envíos', h1('compartidos'), bE, nf)}${cifra('Me gusta', h1('meGusta'), bM, nf)}${cifra('Seguidores', h1('seguidores'), bS, nf)}
