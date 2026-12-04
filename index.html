@@ -2,7 +2,8 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F3F1EE">
 <meta name="robots" content="noindex, nofollow">
 <title>Pulsos</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23242625'/%3E%3Cpath d='M10 36h11l5-14 9 24 6-16 4 6h9' fill='none' stroke='%23F5F6F0' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='54' cy='36' r='5' fill='%23C46B5D'/%3E%3C/svg%3E">
@@ -597,6 +598,60 @@ table.datos td.titulo { font-size: 12.5px; }
   .cabecera:has(.filtros .control ~ .control) .control { flex: 1 1 0; max-width: none; }
 }
 @media (max-width: 380px) { .c3 { grid-column: span 12; } }
+
+/* Conclusiones */
+.ig-receta { background: var(--tinta); border-color: var(--tinta); color: #fff; }
+.ig-receta .sub { color: #B9B4AB; }
+.ig-receta dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin: 6px 0 0; }
+.ig-receta dl div { background: rgba(255,255,255,.07); border-radius: 12px; padding: 10px 12px; }
+.ig-receta dt { font-size: 11px; color: #B9B4AB; }
+.ig-receta dd { margin: 2px 0 0; font-size: 15px; font-weight: 600; }
+.ig-receta dd::first-letter { text-transform: uppercase; }
+.ig-fuerza { display: inline-block; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; padding: 2px 8px; border-radius: 999px; margin-bottom: 6px; background: var(--superficie-2); color: var(--texto-2); }
+.ig-fuerza.f-clara { background: color-mix(in srgb, var(--verde) 14%, transparent); color: var(--verde); }
+.ig-fuerza.f-indicio { background: color-mix(in srgb, var(--azul) 14%, transparent); color: var(--azul); }
+.ig-hallazgo.f-nada, .ig-hallazgo.f-poco { opacity: .8; }
+.ig-hallazgo h2 { line-height: 1.3; }
+.ig-accion { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--superficie-2); font-size: 12.5px; }
+.ig-accion::before { content: '→ '; color: var(--azul); font-weight: 600; }
+.ig-claves { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ig-claves li { display: flex; gap: 10px; align-items: baseline; font-size: 13px; font-weight: 500; }
+.ig-claves .ig-fuerza { flex: none; margin: 0; }
+.ig-proyeccion { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--azul) 9%, transparent); font-size: 12.5px; }
+.ig-proyeccion small { color: var(--texto-2); }
+/* Publicaciones en tarjetas (móvil) */
+.ig-lista { list-style: none; margin: 0; padding: 0; }
+.ig-lista li { padding: 12px 0; border-bottom: 1px solid var(--linea); }
+.ig-lista li:last-child { border-bottom: 0; }
+.ig-lista .t { font-size: 13px; font-weight: 500; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ig-lista .t a { color: inherit; }
+.ig-lista .m { font-size: 11px; color: var(--texto-2); margin-top: 3px; }
+.ig-lista .cifras { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+.ig-lista .cifras span { font-size: 10.5px; color: var(--texto-2); display: flex; flex-direction: column; }
+.ig-lista .cifras b { font-size: 13px; color: var(--tinta); font-weight: 600; }
+.ig-lista li.en-alza { box-shadow: inset 3px 0 0 var(--verde); padding-left: 10px; }
+.ig-lista li.revisar { box-shadow: inset 3px 0 0 var(--coral); padding-left: 10px; }
+/* En pantallas táctiles el «hover» se queda pegado tras tocar: se anula. */
+@media (hover: none) {
+  .nav button:hover:not([aria-current="page"]) { background: none; color: inherit; }
+  .boton:hover:not(.activo) { background: var(--superficie); color: inherit; border-color: var(--linea); }
+  table.datos tbody tr:hover td { background: none; }
+  .sug:hover, .dec-op:hover { border-color: var(--linea); }
+}
+@media (max-width: 900px) {
+  /* iOS hace zoom al tocar un campo con letra de menos de 16 px */
+  select.control, input.control, input[type="search"], input[type="text"], input[type="password"], textarea { font-size: 16px; }
+  .control { height: 36px; max-width: 48vw; }
+  .cabecera .control { padding-right: 28px; padding-left: 10px; }
+  .cabecera { padding-top: calc(10px + env(safe-area-inset-top)); }
+  .ig-mapa { overflow-x: visible; }
+  .ig-mapa-fila { grid-template-columns: 26px repeat(24, minmax(0, 1fr)); gap: 2px; min-width: 0; }
+  .ig-mapa-fila > span { height: 16px; border-radius: 3px; }
+  .ig-mapa-fila > span[role="rowheader"], .ig-mapa-fila.cab > span { font: 400 9.5px/16px var(--texto); }
+  .ig-receta dl { grid-template-columns: 1fr 1fr; }
+  .ig-receta dd { font-size: 13.5px; }
+  .ig-claves li { flex-direction: column; gap: 2px; }
+}
 </style>
 </head>
 <body>
@@ -657,6 +712,7 @@ table.datos td.titulo { font-size: 12.5px; }
     <div class="aviso-ejemplo" id="ig-aviso" role="status">Estás viendo datos ficticios de ejemplo. Quítalos en «datos.».</div>
     <section id="ig-resumen" class="vista"></section>
     <section id="ig-directo" class="vista oculto"></section>
+    <section id="ig-conclusiones" class="vista oculto"></section>
     <section id="ig-publicaciones" class="vista oculto"></section>
     <section id="ig-horarios" class="vista oculto"></section>
     <section id="ig-contenido" class="vista oculto"></section>
@@ -1055,7 +1111,7 @@ function pintarGrafica(r, cont, leyenda) {
   const series = redes.map(red => { let acc = 0; return { red, pts: dias.map(d => { acc += (porDia[d] || []).filter(v => v.red === red).reduce((a, v) => a + v.visitas, 0); return acc; }) }; });
   const max = Math.max(1, ...series.flatMap(s => s.pts));
   const paso = Math.pow(10, Math.floor(Math.log10(max))); const tope = Math.ceil(max / paso) * paso;
-  const W = 760, H = 300, mi = 56, md = 16, ms = 16, mb = 32, ancho = W - mi - md, alto = H - ms - mb;
+  const W = innerWidth < 600 ? 420 : 760, H = innerWidth < 600 ? 260 : 300, mi = 56, md = 16, ms = 16, mb = 32, ancho = W - mi - md, alto = H - ms - mb;
   const x = i => mi + (dias.length < 2 ? ancho / 2 : i / (dias.length - 1) * ancho);
   const y = v => ms + alto - v / tope * alto;
   const lineas = [0, .25, .5, .75, 1].map(f => `<line class="reticula" x1="${mi}" x2="${W - md}" y1="${y(tope * f)}" y2="${y(tope * f)}"/><text class="eje" x="${mi - 8}" y="${y(tope * f) + 4}" text-anchor="end">${compacto(tope * f)}</text>`).join('');
@@ -1926,6 +1982,6 @@ setInterval(() => { if ((estado.vista === 'tareas' || estado.vista === 'resumen'
 document.addEventListener('visibilitychange', () => { if (!document.hidden && estado.vista === 'tareas') cargarTareas(); });
 setInterval(() => { if (estado.origen === 'carpeta' || estado.origen === 'ninguno') cargar(); }, REFRESCO_MS);
 </script>
-<script src="instagram.js?v=6"></script>
+<script src="instagram.js?v=7"></script>
 </body>
 </html>

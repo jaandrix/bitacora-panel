@@ -1,33 +1,60 @@
-name: Instagram en directo (primeras horas)
+name: Instagram en directo (vigía)
+
+# GitHub retrasa horas las acciones programadas (y las de cada 10 minutos casi nunca salen a su hora).
+# Por eso esto es un vigía: un bucle de casi 6 horas que cada 10 minutos hace fotos de las publicaciones
+# de menos de 48 h y, cada 6 horas, la sincronización completa. Al terminar se relanza a sí mismo.
+# La programación de abajo solo sirve para resucitarlo si algo lo corta. Para pararlo del todo:
+# GitHub, pestaña Actions, este flujo, «Disable workflow».
 
 on:
   schedule:
-    - cron: '*/10 * * * *'   # cada 10 minutos; solo guarda algo si hay publicaciones de menos de 48 h
+    - cron: '7 * * * *'
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: directo
   cancel-in-progress: false
 
 jobs:
-  seguir:
+  vigilar:
     runs-on: ubuntu-24.04
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: fotos de las publicaciones recientes
+      - name: vigilar cada 10 minutos
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
-        run: if [ -n "$IG_TOKEN" ]; then python scripts/instagram.py seguir; else echo "Falta el secreto IG_TOKEN"; fi
-      - name: guardar si hay cambios
         run: |
+          if [ -z "$IG_TOKEN" ]; then echo "Falta el secreto IG_TOKEN"; exit 0; fi
           git config user.name "panel-bitacora"
           git config user.email "actions@users.noreply.github.com"
-          git add datos/instagram
-          git diff --cached --quiet || (git commit -m "Instagram en directo $(date +%H:%M)" && for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done)
+          fin=$(( $(date +%s) + 340 * 60 ))
+          while [ "$(date +%s)" -lt "$fin" ]; do
+            git pull --rebase -q || { git rebase --abort 2>/dev/null; git reset -q --hard origin/main; }
+            python scripts/instagram.py vigia || echo "vuelta con error, sigo"
+            git add datos/instagram
+            if ! git diff --cached --quiet; then
+              git commit -q -m "Instagram en directo $(TZ=Europe/Madrid date +%H:%M)"
+              for i in 1 2 3; do
+                # Si choca con otra sincronización, se descarta esta vuelta: la siguiente la repite.
+                git pull --rebase -q || { git rebase --abort 2>/dev/null; git reset -q --hard origin/main; break; }
+                git push -q && break
+                sleep 5
+              done
+            fi
+            # Hasta el siguiente múltiplo de 10 minutos (y medio minuto más).
+            sleep $(( 600 - $(date +%s) % 600 + 30 ))
+          done
+      - name: relevo
+        if: success() || failure()   # si lo cancelas a mano, no se relanza
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run instagram-directo.yml --ref main --repo "$GITHUB_REPOSITORY"

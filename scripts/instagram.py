@@ -3,7 +3,8 @@
   python scripts/instagram.py sync              # API de Instagram (variable IG_TOKEN); lo usa la acción instagram.yml
   python scripts/instagram.py sync --dias 30    # rehace las cifras diarias de la cuenta de los últimos 30 días
   python scripts/instagram.py sync --completo   # vuelve a pedir las métricas de todas las publicaciones, también las viejas
-  python scripts/instagram.py seguir           # cifras de las publicaciones de menos de 48 h (acción instagram-directo.yml)
+  python scripts/instagram.py seguir           # cifras de las publicaciones de menos de 48 h
+  python scripts/instagram.py vigia            # seguir y, si han pasado 6 h, sync (lo llama en bucle instagram-directo.yml)
   python scripts/instagram.py importar meta.csv # junta el CSV que exporta Meta Business Suite
 
 Archivos:
@@ -39,6 +40,8 @@ RAIZ = Path(__file__).resolve().parent.parent / 'datos' / 'instagram'
 COLS = ['id', 'fecha', 'tipo', 'tema', 'original', 'texto', 'enlace', 'visualizaciones', 'alcance', 'me_gusta', 'comentarios',
         'compartidos', 'guardados', 'seguidores_ganados', 'visitas_perfil', 'tiempo_medio_s', 'duracion_s', 'notas']
 DEL_USUARIO = ('tema', 'original', 'notas')
+# Totales que solo pueden crecer: la API a veces devuelve 0 o menos en una consulta suelta, y eso no debe pisar lo guardado.
+ACUMULADAS = ('visualizaciones', 'alcance', 'compartidos', 'guardados', 'seguidores_ganados', 'visitas_perfil')
 COLS_CUENTA = ['fecha', 'seguidores', 'siguiendo', 'publicaciones', 'alcance', 'visualizaciones', 'interacciones',
                'cuentas_interaccion', 'visitas_perfil', 'toques_enlace', 'altas', 'bajas']
 
@@ -98,13 +101,18 @@ def juntar(nuevas):
     for n in nuevas:
         v = por_id.get(n['id']) or por_enlace.get(n.get('enlace')) or por_fecha.get(clave_fecha(n))
         if v:
+            if n.get('tipo') == 'historia' or v.get('tipo') == 'historia':
+                v['texto'] = ''
             for c in COLS:
                 if c in DEL_USUARIO and v.get(c):
                     continue
                 if c in ('id', 'tipo', 'enlace') and v.get(c):
                     continue  # el id, el tipo y el enlace de la API mandan
                 if n.get(c) not in (None, ''):
-                    v[c] = n[c]
+                    if c in ACUMULADAS and str(v.get(c) or '').lstrip('-').isdigit() and str(n[c]).lstrip('-').isdigit():
+                        v[c] = max(int(v[c]), int(n[c]))
+                    else:
+                        v[c] = n[c]
         else:
             fila = {c: n.get(c, '') for c in COLS}
             por_id[fila['id']] = fila
@@ -205,7 +213,8 @@ HIST = ['reach', 'views', 'replies', 'shares', 'follows', 'profile_visits', 'nav
 
 def fila_publicacion(m, ins, tipo):
     f = a_madrid(m['timestamp'])
-    texto = (m.get('caption') or '').replace('\r', ' ').strip()
+    # Historias: solo cifras, nunca el texto (pueden ser de mejores amigos y el repositorio es público).
+    texto = '' if tipo == 'historia' else (m.get('caption') or '').replace('\r', ' ').strip()
     return {
         'id': m['id'], 'fecha': f.strftime('%Y-%m-%d %H:%M'), 'tipo': tipo, 'tema': tema_de(texto), 'texto': texto,
         'enlace': m.get('permalink', ''), 'visualizaciones': ins.get('views'), 'alcance': ins.get('reach'),
@@ -342,7 +351,7 @@ def sync(dias, completo=False):
 
 
 # ------------------------------------------------------------ seguimiento de las primeras horas
-COLS_EVOL = ['id', 'fecha', 'minutos', 'visualizaciones', 'alcance', 'me_gusta', 'comentarios', 'compartidos', 'guardados', 'seguidores_ganados', 'visitas_perfil']
+COLS_EVOL = ['id', 'fecha', 'minutos', 'visualizaciones', 'alcance', 'me_gusta', 'comentarios', 'compartidos', 'guardados', 'seguidores_ganados', 'visitas_perfil', 'seguidores_cuenta']
 
 
 def cada_cuanto(minutos):
@@ -354,7 +363,7 @@ def seguir():
     """Apunta en evolucion.csv las cifras de las publicaciones de menos de 48 h, cuando les toca."""
     if MADRID is None:
         sys.exit('Falta la zona horaria de Madrid: pip install tzdata')
-    conectar()
+    yo = conectar()
     ahora = datetime.now(timezone.utc)
     evol = leer_csv('evolucion.csv')
     ultima = {}
@@ -375,12 +384,28 @@ def seguir():
         fila = fila_publicacion(m, ins, tipo)
         nuevas.append(fila)
         evol.append(dict(id=m['id'], fecha=ahora.astimezone(MADRID).strftime('%Y-%m-%d %H:%M'), minutos=edad,
-                         **{k: fila.get(k) for k in COLS_EVOL[3:]}))
+                         seguidores_cuenta=yo.get('followers_count'), **{k: fila.get(k) for k in COLS_EVOL[3:-1]}))
         fotos += 1
     if fotos:
         escribir_csv('evolucion.csv', evol, COLS_EVOL)
         juntar(nuevas)
     print(f'{fotos} fotos de publicaciones recientes')
+
+
+def vigia():
+    """Una vuelta del vigilante: fotos de las publicaciones recientes y, si la última sincronización tiene más de 6 h, sync.
+    GitHub retrasa horas las acciones programadas; instagram-directo.yml llama a esto cada 10 minutos en un bucle que se releva solo."""
+    try:
+        seguir()
+    except (ErrorAPI, OSError) as e:
+        print('seguir:', e)
+    est = leer_json('estado.json', {}) or {}
+    try:
+        ultima = datetime.fromisoformat(est.get('ultima_sync', ''))
+    except ValueError:
+        ultima = None
+    if not ultima or datetime.now(timezone.utc) - ultima > timedelta(hours=6):
+        sync(int(os.environ.get('DIAS') or 3))
 
 
 # ------------------------------------------------------------ CSV de Meta Business Suite
@@ -436,6 +461,8 @@ if __name__ == '__main__':
         sync(dias, '--completo' in sys.argv)
     elif len(sys.argv) == 2 and sys.argv[1] == 'seguir':
         seguir()
+    elif len(sys.argv) == 2 and sys.argv[1] == 'vigia':
+        vigia()
     elif len(sys.argv) == 3 and sys.argv[1] == 'importar':
         importar(sys.argv[2])
     else:

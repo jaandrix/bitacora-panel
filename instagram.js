@@ -3,11 +3,12 @@
 // Usa las utilidades de index.html (esc, nf, compacto, pct, leerCSV, numero, fecha, variacion, filasBarras, guardado…).
 
 const IG_RUTA = 'datos/instagram/';
-const IG_VISTAS = [['resumen', 'resumen.'], ['directo', 'directo.'], ['publicaciones', 'publicaciones.'], ['horarios', 'horarios.'], ['contenido', 'formatos y temas.'], ['crecimiento', 'crecimiento.'], ['audiencia', 'audiencia.'], ['estudio', 'estudio.'], ['datos', 'datos.']];
+const IG_VISTAS = [['resumen', 'resumen.'], ['directo', 'directo.'], ['conclusiones', 'conclusiones.'], ['publicaciones', 'publicaciones.'], ['horarios', 'horarios.'], ['contenido', 'formatos y temas.'], ['crecimiento', 'crecimiento.'], ['audiencia', 'audiencia.'], ['estudio', 'estudio.'], ['datos', 'datos.']];
 const IG_TIPOS = { foto: 'Foto', carrusel: 'Carrusel', reel: 'Reel', historia: 'Historia' };
 const IG_TEMAS = { actualidad: 'Actualidad', famosos: 'Famosos', internacional: 'Internacional', nacional: 'Nacional', videojuegos: 'Videojuegos', deportes: 'Deportes', otros: 'Otros' };
 const IG_DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 const IG_METRICAS = {
+  meGusta: { etq: 'Me gusta', fmt: v => compacto(v) },
   alcance: { etq: 'Alcance', fmt: v => compacto(v) },
   visualizaciones: { etq: 'Visualizaciones', fmt: v => compacto(v) },
   envios: { etq: 'Envíos por alcance', fmt: v => pct(v, 2) },
@@ -27,8 +28,9 @@ const IG_HUECOS_BASE = [
 const ig = {
   vista: guardado('ig-vista') || 'resumen',
   periodo: guardado('ig-periodo') || '30',
+  periodoConc: guardado('ig-periodo-conc') || 'todo', // las conclusiones necesitan muchas publicaciones
   ejemplo: guardado('ig-ejemplo') === '1',
-  metricaMapa: guardado('ig-mapa') || 'alcance',
+  metricaMapa: guardado('ig-mapa') || 'meGusta',
   filtro: { tipo: 'todos', tema: 'todos', q: '' },
   orden: { campo: 'fecha', dir: 'descending' },
   datos: { posts: [], cuenta: [], audiencia: null, estado: null }, origen: 'cargando', actualizado: null,
@@ -36,6 +38,9 @@ const ig = {
 const igMediana = a => { const v = a.filter(x => x != null && isFinite(x)).sort((x, y) => x - y); if (!v.length) return null; const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
 const igSuma = (a, k) => { const v = a.map(x => x[k]).filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) : null; };
 const igRatio = (a, k) => { const ok = a.filter(p => p[k] != null && p.alcance); if (!ok.length) return null; return ok.reduce((s, p) => s + p[k], 0) / ok.reduce((s, p) => s + p.alcance, 0); };
+// En el móvil las gráficas se dibujan más estrechas: así el texto de los ejes no queda diminuto al encogerse.
+const igMovil = () => innerWidth < 600;
+const igW = w => igMovil() ? Math.round(w * 0.56) : w;
 const igHora = d => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 const igDia = d => (d.getDay() + 6) % 7; // lunes = 0
 const igFmtHora = h => { const x = ((h % 24) + 24) % 24; return `${String(Math.floor(x)).padStart(2, '0')}:${x % 1 ? '30' : '00'}`; };
@@ -77,13 +82,14 @@ function igNormalizar(c) {
 }
 
 async function igCargar() {
-  if (ig.ejemplo) { ig.datos = igNormalizar(igEjemplo()); ig.origen = 'ejemplo'; ig.actualizado = new Date(); return igPintar(); }
+  if (ig.ejemplo) { ig.datos = igNormalizar(igEjemplo()); igIndices(ig.datos.posts); ig.origen = 'ejemplo'; ig.actualizado = new Date(); return igPintar(); }
   const t = '?t=' + Date.now();
   const leer = async (n, json) => { try { const r = await fetch(IG_RUTA + n + t, { cache: 'no-store' }); if (!r.ok) return null; return json ? r.json() : leerCSV(await r.text()); } catch (e) { return null; } };
   const [posts, cuenta, audiencia, est, hist, evol] = await Promise.all([leer('publicaciones.csv'), leer('cuenta.csv'), leer('audiencia.json', 1), leer('estado.json', 1), leer('historial_seguidores.csv'), leer('evolucion.csv')]);
   ig.datos = igNormalizar({ posts: posts || [], cuenta: cuenta || [], audiencia, estado: est });
+  igIndices(ig.datos.posts);
   ig.datos.evolucion = {};
-  (evol || []).forEach(e => { (ig.datos.evolucion[e.id] ||= []).push({ min: numero(e.minutos), alcance: numero(e.alcance), vis: numero(e.visualizaciones), meGusta: numero(e.me_gusta), comentarios: numero(e.comentarios), compartidos: numero(e.compartidos), guardados: numero(e.guardados), seguidores: numero(e.seguidores_ganados) }); });
+  (evol || []).forEach(e => { (ig.datos.evolucion[e.id] ||= []).push({ min: numero(e.minutos), alcance: numero(e.alcance), vis: numero(e.visualizaciones), meGusta: numero(e.me_gusta), comentarios: numero(e.comentarios), compartidos: numero(e.compartidos), guardados: numero(e.guardados), seguidores: numero(e.seguidores_ganados), cuenta: numero(e.seguidores_cuenta) }); });
   // Son totales acumulados: no pueden bajar. La API a veces devuelve 0 en una foto suelta (p. ej. envíos), así que se arrastra el máximo.
   Object.values(ig.datos.evolucion).forEach(l => {
     l.sort((a, b) => a.min - b.min);
@@ -115,15 +121,16 @@ function igPintar() {
   IG_VISTAS.forEach(([id]) => document.getElementById('ig-' + id).classList.toggle('oculto', id !== ig.vista));
   document.getElementById('ig-titulo').textContent = ig.vista === 'resumen' ? 'instagram.' : IG_VISTAS.find(v => v[0] === ig.vista)[1];
   const sel = document.getElementById('ig-periodo');
-  sel.innerHTML = [['7', 'últimos 7 días'], ['30', 'últimos 30 días'], ['90', 'últimos 90 días'], ['365', 'último año'], ['todo', 'desde el principio']].map(([v, e]) => `<option value="${v}"${v === ig.periodo ? ' selected' : ''}>${e}</option>`).join('');
+  const per = ig.vista === 'conclusiones' ? ig.periodoConc : ig.periodo;
+  sel.innerHTML = [['7', 'últimos 7 días'], ['30', 'últimos 30 días'], ['90', 'últimos 90 días'], ['365', 'último año'], ['730', 'últimos 2 años'], ['todo', 'desde el principio']].map(([v, e]) => `<option value="${v}"${v === per ? ' selected' : ''}>${e}</option>`).join('');
   sel.classList.toggle('oculto', ['estudio', 'datos', 'audiencia', 'directo'].includes(ig.vista));
   document.getElementById('ig-aviso').classList.toggle('visible', ig.origen === 'ejemplo');
   const est = ig.datos.estado;
   document.getElementById('ig-subtitulo').textContent = ig.origen === 'ejemplo' ? 'Datos ficticios para ver cómo queda' :
     est?.cuenta ? `@${est.cuenta}${est.ultima_sync ? ', al día del ' + igFechaLarga(est.ultima_sync) : ''}` : 'Sin conectar todavía: mira la pestaña «datos.»';
   if (document.getElementById('espacio-instagram').classList.contains('oculto')) return;
-  const r = igRango(ig.periodo);
-  ({ resumen: igResumen, directo: igDirecto, publicaciones: igPublicaciones, horarios: igHorarios, contenido: igContenido, crecimiento: igCrecimiento, audiencia: igAudiencia, estudio: igEstudio, datos: igDatos })[ig.vista](r);
+  const r = igRango(per);
+  ({ resumen: igResumen, directo: igDirecto, conclusiones: igConclusiones, publicaciones: igPublicaciones, horarios: igHorarios, contenido: igContenido, crecimiento: igCrecimiento, audiencia: igAudiencia, estudio: igEstudio, datos: igDatos })[ig.vista](r);
 }
 function igFechaLarga(s) { const d = new Date(s); return isNaN(d) ? s : `${d.getDate()} de ${MESES[d.getMonth()]}, ${igHora(d)}`; }
 const igVacio = (txt) => `<div class="tarjeta vacio-grande c12"><b>Aún no hay datos de Instagram</b>${txt || 'Conecta la cuenta o importa el CSV de Meta (pestaña «datos.»). Mientras, puedes <button type="button" class="enlace-boton" data-ig-ejemplo>ver el panel con datos de ejemplo</button>.'}</div>`;
@@ -160,8 +167,19 @@ function igResumen(r) {
     ${igTarjetaHueco('c4')}
     <div class="tarjeta c6"><div class="tarjeta-cab"><div><h2>Lo que más ha llegado</h2><p class="sub">Por alcance, en el periodo</p></div><button type="button" class="boton" data-ig="publicaciones">ver todas</button></div>${igMini(top, p => compacto(p.alcance))}</div>
     <div class="tarjeta c6"><div class="tarjeta-cab"><div><h2>Lo que más se ha enviado</h2><p class="sub">Envíos por alcance: la señal que más reparte a quien no te sigue</p></div></div>${igMini(topEnv, p => pct(p.compartidos / p.alcance, 1))}</div>
+    ${igTarjetaConclusiones()}
     <div class="tarjeta c12"><div class="tarjeta-cab"><div><h2>Avisos</h2><p class="sub">Lo que el panel ve en tus datos</p></div></div>${igAvisos(r, act, porDia)}</div>
   </div>`;
+}
+// Las conclusiones más firmes de todo el historial, en corto.
+function igTarjetaConclusiones() {
+  const { H, n } = igAnalizar(igRango(ig.periodoConc));
+  if (n < 10) return '';
+  const peso = { clara: 0, indicio: 1 };
+  const top = Object.values(H).filter(h => h.fuerza in peso).sort((a, b) => peso[a.fuerza] - peso[b.fuerza]).slice(0, 4);
+  if (!top.length) return '';
+  return `<div class="tarjeta c12"><div class="tarjeta-cab"><div><h2>Lo que dicen tus datos</h2><p class="sub">Cruzando ${nf(n)} publicaciones; cada una comparada con las de su época</p></div><button type="button" class="boton" data-ig="conclusiones">ver todo</button></div>
+    <ul class="ig-claves">${top.map(h => `<li><span class="ig-fuerza f-${h.fuerza}">${IG_FUERZA[h.fuerza][1]}</span>${h.titulo}</li>`).join('')}</ul></div>`;
 }
 function igMini(lista, valor) {
   if (!lista.length) return `<div class="vacio-grande">${sinDatos('Nada en este periodo')}</div>`;
@@ -233,7 +251,7 @@ function igA(lista, k, m) {
 function igCurva(lista, k) {
   const pts = (lista || []).filter(x => x[k] != null);
   if (pts.length < 2) return `<div class="vacio-grande">${sinDatos(pts.length ? 'La curva aparece con la segunda foto, unos 10 minutos después' : 'La primera foto llega a los 10 minutos de publicar')}</div>`;
-  const W = 520, H = 150, L = 44, B = 20, maxX = Math.max(60, pts[pts.length - 1].min), maxY = Math.max(1, ...pts.map(p => p[k]));
+  const W = igW(520), H = 150, L = 44, B = 20, maxX = Math.max(60, pts[pts.length - 1].min), maxY = Math.max(1, ...pts.map(p => p[k]));
   const X = m => L + m / maxX * (W - L - 8), Y = v => 6 + (1 - v / maxY) * (H - B - 12);
   const linea = pts.map(p => `${X(p.min).toFixed(1)},${Y(p[k]).toFixed(1)}`).join(' ');
   const marcas = [60, 180, 360, 720, 1440, 2880].filter(m => m <= maxX);
@@ -259,12 +277,20 @@ function igDirecto() {
     const bA = base('alcance', p), bE = base('compartidos', p), bM = base('meGusta', p), bS = base('seguidores', p);
     const l = ev[p.id], ult = l[l.length - 1], edad = Math.round((new Date() - p.fecha) / 6e4);
     const h1 = k => igA(l, k, 60);
+    // Seguidores: los reels no dan «follows» por publicación; se usa lo que ha subido la cuenta desde la primera foto.
+    const c0 = l.find(x => x.cuenta != null), cAhora = [...l].reverse().find(x => x.cuenta != null);
+    const segCuenta = m => { const v = igA(l, 'cuenta', m); return c0 && v != null ? v - c0.cuenta : null; };
+    const seg1 = h1('seguidores') ?? segCuenta(60), segAhora = ult.seguidores ?? (c0 && cAhora ? cAhora.cuenta - c0.cuenta : null);
+    const m24 = igMultiplicador24(p.id), a1 = h1('alcance');
+    const proy = edad < 1440 && m24 && a1 ? `<div class="ig-proyeccion">Va camino de unas <b>${compacto(Math.round(a1 * m24.mult))}</b> cuentas a las 24 h <small>(primera hora × ${nf(m24.mult, 1)}, la media de tus ${m24.n} anteriores)</small></div>` : '';
+    const signo = v => v == null ? null : (v > 0 ? '+' : v < 0 ? '−' : '') + nf(Math.abs(Math.round(v)));
+    const cifraTxt = (etq, v) => `<div class="ig-dato"><span>${etq}</span><b>${v ?? '–'}</b></div>`;
     return `<div class="tarjeta c12 ig-vivo"><div class="tarjeta-cab"><div><h2><span class="ig-pulso" aria-hidden="true"></span>${esc(p.texto.slice(0, 80) || '(sin texto)')}</h2>
       <p class="sub">${IG_TIPOS[p.tipo]}, publicada ${fechaCorta(p.fecha)} a las ${igHora(p.fecha)}, hace ${edad < 120 ? edad + ' min' : nf(edad / 60, 1) + ' h'}. ${l.length} ${l.length === 1 ? 'foto' : 'fotos'}; la última a los ${ult.min} min.</p></div>
       ${p.enlace ? `<a class="boton" href="${esc(p.enlace)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none;color:inherit">ver en Instagram</a>` : ''}</div>
       <div class="ig-vivo-cuerpo"><div>${igCurva(l, 'alcance')}</div>
-      <div class="ig-datos"><h3>Primera hora</h3>${cifra('Alcance', h1('alcance'), bA)}${cifra('Envíos', h1('compartidos'), bE, nf)}${cifra('Me gusta', h1('meGusta'), bM, nf)}${cifra('Seguidores', h1('seguidores'), bS, nf)}
-      <h3>Ahora</h3>${cifra('Alcance', ult.alcance)}${cifra('Envíos', ult.compartidos, null, nf)}${cifra('Guardados', ult.guardados, null, nf)}${cifra('Comentarios', ult.comentarios, null, nf)}</div></div></div>`;
+      <div class="ig-datos"><h3>Primera hora</h3>${cifra('Alcance', h1('alcance'), bA)}${cifra('Envíos', h1('compartidos'), bE, nf)}${cifra('Me gusta', h1('meGusta'), bM, nf)}${h1('seguidores') != null ? cifra('Seguidores', h1('seguidores'), bS, nf) : cifraTxt('Seguidores (cuenta)', signo(seg1))}
+      <h3>Ahora</h3>${cifra('Alcance', ult.alcance)}${cifra('Envíos', ult.compartidos, null, nf)}${cifra('Guardados', ult.guardados, null, nf)}${cifraTxt(ult.seguidores != null ? 'Seguidores' : 'Seguidores (cuenta)', signo(segAhora))}</div></div>${proy}</div>`;
   };
   const filas = posts.map(p => { const l = ev[p.id]; return `<tr><td>${fechaCorta(p.fecha)}, ${igHora(p.fecha)}</td><td>${IG_TIPOS[p.tipo]}</td><td class="titulo">${esc(p.texto.slice(0, 70) || '(sin texto)')}</td>
     ${['alcance', 'compartidos', 'meGusta', 'seguidores'].map(k => `<td class="num">${igA(l, k, 60) != null ? nf(Math.round(igA(l, k, 60))) : '–'}</td>`).join('')}<td class="num">${igA(l, 'alcance', 1440) != null ? compacto(Math.round(igA(l, 'alcance', 1440))) : '–'}</td></tr>`; }).join('');
@@ -272,6 +298,236 @@ function igDirecto() {
     ${recientes.length ? recientes.map(tarjeta).join('') : `<div class="tarjeta c12 vacio-grande"><b>Ninguna publicación en sus primeras 48 horas</b>Cuando publiques, la primera foto de sus cifras llega a los 10 minutos: cada 10 minutos las 3 primeras horas, cada hora hasta las 24 y cada 3 horas hasta las 48. GitHub a veces retrasa unos minutos las fotos.</div>`}
     <div class="tarjeta c12"><div class="tarjeta-cab"><div><h2>Primeras horas de tus publicaciones</h2><p class="sub">Cifras a los 60 minutos (y alcance a las 24 h). La comparación «×» de arriba es contra la mediana de esta tabla.</p></div></div>
       ${posts.length ? `<div class="tabla-envoltura"><table class="datos"><thead><tr><th>Publicada</th><th>Formato</th><th>Texto</th><th class="num">Alcance 1 h</th><th class="num">Envíos 1 h</th><th class="num">Me gusta 1 h</th><th class="num">Seguid. 1 h</th><th class="num">Alcance 24 h</th></tr></thead><tbody>${filas}</tbody></table></div>` : `<div class="vacio-grande">${sinDatos('Se llena con cada publicación nueva desde hoy')}</div>`}</div>
+  </div>`;
+}
+
+// ------------------------------------------------------------ conclusiones: las estadísticas, cruzadas entre sí
+// Medida común: los me gusta. Instagram ya no da el alcance real de las publicaciones de hace más de unos 2 años
+// (devuelve 5 o 20 cuentas en memes con 1.000 me gusta), pero los me gusta y guardados sí se conservan.
+// Y como lo normal cambia mucho con los años, cada publicación se mide contra la mediana de las 30 del feed
+// que la rodean: 100 % es «lo normal en su época».
+function igIndices(posts) {
+  const con = posts.filter(p => p.tipo !== 'historia' && p.meGusta != null);
+  con.forEach((p, i) => {
+    const vec = con.slice(Math.max(0, i - 15), i).concat(con.slice(i + 1, i + 16)).map(x => x.meGusta);
+    const m = vec.length >= 6 ? igMediana(vec) : null;
+    p.idx = m ? p.meGusta / m : null;
+  });
+}
+// Probabilidad de que una publicación al azar del grupo A supere a una del grupo B (0,5 = sin diferencia).
+const igGana = (a, b) => { if (!a.length || !b.length) return null; let s = 0; a.forEach(x => b.forEach(y => { s += x > y ? 1 : x === y ? 0.5 : 0; })); return s / (a.length * b.length); };
+function igSpearman(xs, ys) {
+  const rango = v => { const o = v.map((x, i) => [x, i]).sort((a, b) => a[0] - b[0]); const r = Array(v.length); let i = 0;
+    while (i < o.length) { let j = i; while (j + 1 < o.length && o[j + 1][0] === o[i][0]) j++; for (let k = i; k <= j; k++) r[o[k][1]] = (i + j) / 2; i = j + 1; } return r; };
+  const a = rango(xs), b = rango(ys), n = xs.length, m = (n - 1) / 2; let num = 0, da = 0, db = 0;
+  for (let i = 0; i < n; i++) { num += (a[i] - m) * (b[i] - m); da += (a[i] - m) ** 2; db += (b[i] - m) ** 2; }
+  return da && db ? num / Math.sqrt(da * db) : null;
+}
+const IG_FUERZA = { clara: ['clara', 'Conclusión clara'], indicio: ['indicio', 'Indicio'], nada: ['nada', 'Sin diferencia clara'], poco: ['poco', 'Pocos datos'] };
+function igFuerza(gana, na, nb) {
+  const d = gana == null ? 0 : Math.abs(gana - 0.5), n = Math.min(na, nb);
+  return n >= 8 && d >= 0.15 ? 'clara' : n >= 5 && d >= 0.08 ? 'indicio' : n >= 8 ? 'nada' : 'poco';
+}
+function igFuerzaCorr(rho, n) { const r = Math.abs(rho ?? 0); return n >= 15 && r >= 0.3 ? 'clara' : n >= 10 && r >= 0.15 ? 'indicio' : n >= 15 ? 'nada' : 'poco'; }
+// Agrupa, saca la mediana de cada grupo y compara el mejor con todos los demás.
+function igComparar(posts, grupoDe, valor, nombres, minN = 5) {
+  const g = {};
+  posts.forEach(p => { const k = grupoDe(p), v = valor(p); if (k == null || v == null || !isFinite(v)) return; (g[k] ||= []).push(v); });
+  const filas = Object.entries(g).filter(([, l]) => l.length >= minN).map(([k, l]) => ({ k, nombre: nombres?.[k] ?? k, n: l.length, med: igMediana(l), l })).sort((a, b) => b.med - a.med);
+  if (filas.length < 2) return null;
+  const mejor = filas[0], resto = filas.slice(1).flatMap(f => f.l), medResto = igMediana(resto);
+  const gana = igGana(mejor.l, resto);
+  return { filas, mejor, peor: filas[filas.length - 1], gana, fuerza: igFuerza(gana, mejor.n, resto.length), veces: medResto ? mejor.med / medResto : null, nResto: resto.length };
+}
+const igPctNormal = v => nf(v * 100) + ' %';
+const igVeces = v => v >= 1.95 ? `${nf(v, 1)} veces` : `un ${nf((v - 1) * 100)} %`;
+function igHallazgo(h) {
+  if (!h) return '';
+  const [clase, etq] = IG_FUERZA[h.fuerza];
+  return `<div class="tarjeta ${h.ancho || 'c6'} ig-hallazgo f-${clase}"><div class="tarjeta-cab"><div><span class="ig-fuerza f-${clase}">${etq}</span><h2>${h.titulo}</h2><p class="sub">${h.detalle}</p></div></div>
+    ${h.grafico || ''}${h.accion ? `<p class="ig-accion">${h.accion}</p>` : ''}</div>`;
+}
+const igBarrasGrupo = (c, fmt = igPctNormal) => igBarras(c.filas.map(f => ({ nombre: f.nombre, valor: f.med, detalle: `${f.n} publ.` })), fmt);
+
+function igAnalizar(r) {
+  const feed = ig.datos.posts.filter(p => p.tipo !== 'historia');
+  const hace3 = Date.now() - 3 * 864e5;
+  // Las de menos de 3 días aún están creciendo: no entran en las comparaciones.
+  const base = feed.filter(p => igDentro(p.fecha, r) && p.fecha < hace3 && p.idx != null);
+  const tasa = (p, k) => p.alcance >= 50 && p[k] != null ? p[k] / p.alcance : null;
+  const H = {};
+  const plural = { foto: 'fotos', carrusel: 'carruseles', reel: 'reels' };
+  const sub = c => `Me gusta frente a lo normal en su época (mediana). ${c.mejor.nombre}: ${igPctNormal(c.mejor.med)} (${c.mejor.n} publ.); el resto: ${c.nResto} publ.`;
+  const receta = [];
+  const igual = c => c.fuerza === 'nada' && c.mejor.n >= 20 && c.nResto >= 20;
+
+  // 1. Formato y alcance
+  let c = igComparar(base, p => p.tipo, p => p.idx, { foto: 'Foto', carrusel: 'Carrusel', reel: 'Reel' });
+  if (c) {
+    const fuerte = ['clara', 'indicio'].includes(c.fuerza);
+    H.formato = { fuerza: c.fuerza, titulo: fuerte ? `Los ${plural[c.mejor.k]} rinden ${igVeces(c.veces)} más que el resto` : 'El formato apenas cambia cómo rinde', detalle: sub(c), grafico: igBarrasGrupo(c),
+      accion: fuerte ? `Si dudas entre formatos, tira de ${plural[c.mejor.k]}.` : '' };
+    if (fuerte) receta.push(['Formato', plural[c.mejor.k], 'formato']);
+    else if (igual(c)) receta.push(['Formato', 'cualquiera: rinden parecido. Reels si buscas gente nueva', 'formato']);
+  }
+  // 2. Formato y envíos
+  c = igComparar(base, p => p.tipo, p => tasa(p, 'compartidos'), { foto: 'Foto', carrusel: 'Carrusel', reel: 'Reel' });
+  if (c && c.mejor.med > 0) {
+    const fuerte = ['clara', 'indicio'].includes(c.fuerza);
+    H.envios = { fuerza: c.fuerza, titulo: fuerte ? `Los ${plural[c.mejor.k]} son lo que más se envía` : 'Todos los formatos se envían parecido', detalle: `Envíos por cada 100 cuentas alcanzadas (mediana; solo publicaciones con 50 de alcance o más).`, grafico: igBarrasGrupo(c, v => pct(v, 2)),
+      accion: fuerte ? 'Los envíos son la señal que más reparte a quien no te sigue: lo que quieras que se haga viral, en este formato.' : '' };
+  }
+  // 2b. Formato y guardados (por cada me gusta: vale para todo el historial)
+  c = igComparar(base.filter(p => p.meGusta >= 20 && p.guardados != null), p => p.tipo, p => p.guardados / p.meGusta, { foto: 'Foto', carrusel: 'Carrusel', reel: 'Reel' });
+  if (c && c.mejor.med > 0) {
+    const fuerte = ['clara', 'indicio'].includes(c.fuerza);
+    H.guardados = { fuerza: c.fuerza, titulo: fuerte ? `Los ${plural[c.mejor.k]} son lo que más se guarda` : 'Todos los formatos se guardan parecido', detalle: 'Guardados por cada 100 me gusta (mediana). Guardar es señal de que algo merece volver a verse.', grafico: igBarrasGrupo(c, v => nf(v * 100, 1)),
+      accion: fuerte && c.mejor.k === 'carrusel' ? 'Un carrusel recopilatorio a la semana («los mejores memes de…») aprovecha esto.' : '' };
+  }
+  // 3. Franja horaria
+  const franja = p => { const h = p.fecha.getHours() < 6 ? p.fecha.getHours() + 24 : p.fecha.getHours(); const f = FRANJAS.find(([a, b]) => h >= a && h < b); return f ? f[2] + ' h' : null; };
+  c = igComparar(base, franja, p => p.idx);
+  if (c) {
+    const fuerte = ['clara', 'indicio'].includes(c.fuerza);
+    H.franja = { fuerza: c.fuerza, titulo: fuerte ? `Lo que publicas de ${c.mejor.nombre} rinde ${igVeces(c.veces)} más` : 'La hora del día no marca una gran diferencia', detalle: sub(c), grafico: igBarrasGrupo(c),
+      accion: fuerte ? `Guarda tu mejor meme del día para la franja de ${c.mejor.nombre}.` : 'Prioriza la noticia: publica cuando salte, no esperes a una hora concreta.' };
+    if (fuerte) receta.push(['Hora', c.mejor.nombre, 'franja']);
+    else if (igual(c)) receta.push(['Hora', 'da igual: publica cuando tengas el meme (la noticia, al momento)', 'franja']);
+  }
+  // 4. Día de la semana
+  c = igComparar(base, p => IG_DIAS[igDia(p.fecha)], p => p.idx);
+  if (c) {
+    const fuerte = ['clara', 'indicio'].includes(c.fuerza);
+    H.dia = { fuerza: c.fuerza, titulo: fuerte ? `El ${c.mejor.nombre} es tu mejor día; el ${c.peor.nombre}, el peor` : 'El día de la semana importa poco', detalle: sub(c), grafico: igBarrasGrupo(c) };
+    if (fuerte) receta.push(['Día', c.mejor.nombre, 'dia']);
+    else if (igual(c)) receta.push(['Día', 'cualquiera: ninguno destaca', 'dia']);
+  }
+  // 5. Separación con la anterior
+  c = igComparar(base.filter(p => p.hueco != null), p => p.hueco < 3 ? 'menos de 3 h' : p.hueco < 12 ? '3 a 12 h' : '12 h o más', p => p.idx);
+  if (c) {
+    const pegadas = c.filas.find(f => f.k === 'menos de 3 h');
+    const castiga = pegadas && pegadas !== c.mejor && ['clara', 'indicio'].includes(c.fuerza);
+    H.separacion = { fuerza: c.fuerza, titulo: castiga ? `Publicar menos de 3 h después de la anterior le quita alcance` : pegadas === c.mejor ? 'Pegar publicaciones no te ha penalizado' : 'La separación entre publicaciones no cambia mucho', detalle: 'Horas desde la publicación anterior del feed. ' + sub(c), grafico: igBarrasGrupo(c),
+      accion: castiga ? 'Deja al menos 3 horas entre publicaciones: compiten por el mismo público.' : '' };
+    if (castiga) receta.push(['Separación', 'al menos 3 h', 'separacion']);
+  }
+  // 6. Cuántas al día: alcance de cada una y del día entero
+  const porDia = {}; feed.filter(p => igDentro(p.fecha, r)).forEach(p => (porDia[iso(p.fecha)] ||= []).push(p));
+  const nDia = p => { const n = porDia[iso(p.fecha)]?.length || 1; return n >= 3 ? '3 o más' : String(n); };
+  c = igComparar(base, nDia, p => p.idx, { 1: '1 al día', 2: '2 al día', '3 o más': '3 o más' });
+  if (c) {
+    const dias = {}; Object.values(porDia).forEach(l => { const ok = l.filter(p => p.idx != null && p.fecha < hace3); if (ok.length === l.length && ok.length) (dias[l.length >= 3 ? '3 o más' : String(l.length)] ||= []).push(ok.reduce((s, p) => s + p.idx, 0)); });
+    const total = k => igMediana(dias[k] || []);
+    const t1 = total('1'), t2 = total('2'), t3 = total('3 o más');
+    const una = c.filas.find(f => f.k === '1'), dos = c.filas.find(f => f.k === '2');
+    const tres = c.filas.find(f => f.k === '3 o más');
+    let titulo = 'Publicar más veces al día no ha hundido cada publicación', accion = '';
+    if (una && dos && dos.med < una.med * 0.85) {
+      titulo = t2 && t1 && t2 > t1 * 1.2 ? 'Con 2 al día cada una rinde algo menos, pero el día suma más' : 'Con 2 al día cada publicación rinde bastante menos';
+      accion = t2 && t1 && t2 > t1 * 1.2 ? 'Compensa: 2 al día te da más en total.' : 'Mejor una buena que dos flojas.';
+      receta.push(['Al día', t2 && t1 && t2 > t1 * 1.2 ? '2 publicaciones' : '1 buena mejor que 2 flojas', 'frecuencia']);
+    } else if (una && tres && tres.med >= una.med * 0.9 && t3 && t1 && t3 > t1 * 1.8) {
+      titulo = 'Ni con 3 al día bajó cada publicación: el día entero suma mucho más';
+      accion = `Tus datos aguantan de 2 a 3 al día: cada una rinde igual y el día suma ${nf(t3 / t1, 1)} veces más que con una.`;
+      receta.push(['Al día', '2 o 3 publicaciones, separadas', 'frecuencia']);
+    } else if (una && dos) { accion = 'Hay margen para subir a 2 al día.'; receta.push(['Al día', '2 publicaciones', 'frecuencia']); }
+    H.frecuencia = { fuerza: c.fuerza, titulo, detalle: `Me gusta de cada publicación frente a lo normal, según cuántas salieron ese día. El día entero suma: 1 al día ${t1 != null ? igPctNormal(t1) : '–'}, 2 al día ${t2 != null ? igPctNormal(t2) : '–'}${t3 != null ? `, 3 o más ${igPctNormal(t3)}` : ''}.`, grafico: igBarrasGrupo(c), accion };
+  }
+  // 7. Hashtags
+  c = igComparar(base, p => p.hashtags === 0 ? 'sin hashtags' : p.hashtags <= 3 ? '1 a 3' : p.hashtags <= 8 ? '4 a 8' : '9 o más', p => p.idx);
+  if (c) {
+    const fuerte = ['clara', 'indicio'].includes(c.fuerza);
+    H.hashtags = { fuerza: c.fuerza, titulo: fuerte ? `${c.mejor.nombre === 'sin hashtags' ? 'Sin hashtags' : 'Con ' + c.mejor.nombre + ' hashtags'} rindes más que con ${c.peor.nombre === 'sin hashtags' ? 'ninguno' : c.peor.nombre}` : 'Los hashtags apenas cambian nada', detalle: sub(c), grafico: igBarrasGrupo(c),
+      accion: fuerte ? '' : 'No pierdas tiempo con listas largas de hashtags: 3 a 5 relevantes bastan.' };
+    if (fuerte) receta.push(['Hashtags', c.mejor.nombre === 'sin hashtags' ? `pocos o ninguno; con ${c.peor.nombre} rindes menos` : c.mejor.nombre, 'hashtags']);
+  }
+  // 8. Tema
+  c = igComparar(base, p => p.tema, p => p.idx, IG_TEMAS);
+  if (c) {
+    const fuerte = ['clara', 'indicio'].includes(c.fuerza);
+    H.tema = { fuerza: c.fuerza, titulo: fuerte ? `${c.mejor.nombre} es el tema que mejor funciona` : 'Ningún tema destaca claramente', detalle: 'El tema se adivina por palabras del texto, así que es aproximado. ' + sub(c), grafico: igBarrasGrupo(c) };
+    if (fuerte) receta.push(['Tema', c.mejor.nombre.toLowerCase(), 'tema']);
+  }
+  // 9. Volver tras un parón
+  c = igComparar(base.filter(p => p.hueco != null), p => p.hueco > 168 ? 'tras más de una semana parado' : p.hueco <= 48 ? 'con ritmo (2 días o menos)' : null, p => p.idx);
+  if (c) {
+    const paron = c.filas.find(f => f.k.startsWith('tras'));
+    const cae = paron && paron !== c.mejor && ['clara', 'indicio'].includes(c.fuerza);
+    H.paron = { fuerza: c.fuerza, titulo: cae ? 'Después de un parón, rindes menos' : 'Los parones no te han penalizado', detalle: sub(c), grafico: igBarrasGrupo(c),
+      accion: cae ? 'La constancia paga: mejor 1 al día siempre que 5 un día y nada en una semana.' : '' };
+    if (cae) receta.push(['Constancia', 'sin parones de más de una semana', 'paron']);
+  }
+  // 10. Historias el mismo día
+  const conHist = new Set(ig.datos.posts.filter(p => p.tipo === 'historia').map(p => iso(p.fecha)));
+  if (conHist.size) {
+    c = igComparar(base, p => conHist.has(iso(p.fecha)) ? 'con historias ese día' : 'sin historias ese día', p => p.idx);
+    if (c) {
+      const ayudan = c.mejor.k.startsWith('con') && ['clara', 'indicio'].includes(c.fuerza);
+      H.historias = { fuerza: c.fuerza, titulo: ayudan ? `Los días con historias, el feed rinde ${igVeces(c.veces)} más` : 'Las historias no cambian cómo rinde el feed', detalle: sub(c), grafico: igBarrasGrupo(c),
+        accion: ayudan ? 'Sube al menos una historia los días que publiques (avisando del meme nuevo).' : '' };
+      if (ayudan) receta.push(['Historias', 'al menos una cada día que publiques', 'historias']);
+    }
+  }
+  // 11. Relaciones entre métricas
+  const corr = (xs, ys) => xs.length >= 6 ? igSpearman(xs, ys) : null;
+  const okEnv = base.filter(p => tasa(p, 'compartidos') != null);
+  const rhoEnv = corr(okEnv.map(p => tasa(p, 'compartidos')), okEnv.map(p => p.idx));
+  if (rhoEnv != null) {
+    const f = igFuerzaCorr(rhoEnv, okEnv.length);
+    H.envioAlcance = { fuerza: f, titulo: rhoEnv > 0.15 ? 'Lo que más se envía es lo que mejor rinde' : rhoEnv < -0.15 ? 'En tu cuenta, que te envíen y rendir no van de la mano' : 'Los envíos y el rendimiento van por libre', detalle: `Relación entre envíos por alcance y me gusta frente a lo normal: ${nf(rhoEnv, 2)} (de −1 a 1; solo publicaciones con alcance fiable, ${okEnv.length}).`,
+      accion: rhoEnv > 0.15 ? 'Antes de publicar pregúntate: «¿esto se lo mandaría a alguien?». Si no, retócalo.' : '' };
+  }
+  const okSeg = base.filter(p => tasa(p, 'compartidos') != null && tasa(p, 'seguidores') != null);
+  const rhoSeg = corr(okSeg.map(p => tasa(p, 'compartidos')), okSeg.map(p => tasa(p, 'seguidores')));
+  if (rhoSeg != null) {
+    const f = igFuerzaCorr(rhoSeg, okSeg.length);
+    H.envioSeguidores = { fuerza: f, titulo: rhoSeg > 0.15 ? 'Las publicaciones que se envían más te traen más seguidores' : 'Los envíos no se convierten en seguidores', detalle: `Relación entre envíos y seguidores ganados, los dos por alcance: ${nf(rhoSeg, 2)} (${okSeg.length} publ.).`,
+      accion: rhoSeg > 0.15 ? '' : 'Te envían, pero no te siguen: pon tu @ en el meme o termina con algo que invite a seguirte (serie, «parte 2»).' };
+  }
+  // 12. Tendencia: las 10 últimas frente a las 10 anteriores (me gusta tal cual)
+  const ultimas = feed.filter(p => igDentro(p.fecha, r) && p.meGusta != null && p.fecha < hace3);
+  if (ultimas.length >= 12) {
+    const a = ultimas.slice(-10), b = ultimas.slice(-20, -10);
+    const ma = igMediana(a.map(p => p.meGusta)), mb = igMediana(b.map(p => p.meGusta)), g = igGana(a.map(p => p.meGusta), b.map(p => p.meGusta));
+    const f = igFuerza(g, a.length, b.length);
+    const duda = !['clara', 'indicio'].includes(f) ? ', aunque aún puede ser casualidad' : '';
+    H.tendencia = { fuerza: f, ancho: 'c6', titulo: (ma > mb * 1.1 ? `Vas a más: las 10 últimas tienen ${igVeces(ma / mb)} más me gusta` : ma < mb * 0.9 ? `Vas a menos: las 10 últimas tienen un ${nf((1 - ma / mb) * 100)} % menos de me gusta` : 'Estable: las 10 últimas rinden como las 10 anteriores') + (Math.abs(ma / mb - 1) > 0.1 ? duda : ''),
+      detalle: `Me gusta medianos: ${compacto(ma)} (desde ${fechaCorta(a[0].fecha)} ${a[0].fecha.getFullYear()}) frente a ${compacto(mb)} (desde ${fechaCorta(b[0].fecha)} ${b[0].fecha.getFullYear()}).` };
+  }
+  // 13. Primera hora → 24 horas (solo con publicaciones seguidas en directo)
+  const ev = ig.datos.evolucion || {};
+  const pares = Object.entries(ev).map(([id, l]) => ({ id, h1: igA(l, 'alcance', 60), h24: igA(l, 'alcance', 1440) })).filter(x => x.h1 && x.h24);
+  if (pares.length) {
+    const mult = igMediana(pares.map(x => x.h24 / x.h1));
+    H.primeraHora = { fuerza: pares.length >= 8 ? 'clara' : pares.length >= 4 ? 'indicio' : 'poco', titulo: `A las 24 h llegas ${nf(mult, 1)} veces lo de la primera hora`, detalle: `Mediana de ${pares.length} publicaciones seguidas en directo. Con esto «directo.» calcula hacia dónde va cada publicación nueva.` };
+  }
+  return { H, receta, n: base.length, desde: base[0]?.fecha, hasta: base[base.length - 1]?.fecha };
+}
+// Multiplicador de la primera hora a las 24 h, de las publicaciones anteriores (para la proyección en «directo.»).
+function igMultiplicador24(sin) {
+  const ev = ig.datos.evolucion || {};
+  const v = Object.entries(ev).filter(([id]) => id !== sin).map(([, l]) => { const a = igA(l, 'alcance', 60), b = igA(l, 'alcance', 1440); return a && b ? b / a : null; }).filter(Boolean);
+  return v.length >= 2 ? { mult: igMediana(v), n: v.length } : null;
+}
+
+function igConclusiones(r) {
+  const el = document.getElementById('ig-conclusiones');
+  if (!ig.datos.posts.length) { el.innerHTML = `<div class="rejilla">${igVacio()}</div>`; return; }
+  const { H, receta, n, desde, hasta } = igAnalizar(r);
+  if (n < 10) { el.innerHTML = `<div class="rejilla"><div class="tarjeta c12 vacio-grande"><b>Hacen falta más publicaciones en este periodo</b>Con ${n} publicaciones con alcance no se puede sacar nada fiable. Prueba con «desde el principio».</div></div>`; return; }
+  const orden = ['formato', 'envios', 'guardados', 'franja', 'dia', 'frecuencia', 'separacion', 'hashtags', 'tema', 'paron', 'historias', 'envioAlcance', 'envioSeguidores', 'tendencia', 'primeraHora'];
+  const peso = { clara: 0, indicio: 1, nada: 2, poco: 3 };
+  const lista = orden.filter(k => H[k]).sort((a, b) => peso[H[a].fuerza] - peso[H[b].fuerza]);
+  el.innerHTML = `<div class="rejilla">
+    <div class="tarjeta c12 oscura ig-receta"><div class="tarjeta-cab"><div><h2>Tu receta, según tus datos</h2><p class="sub">${nf(n)} publicaciones del feed, de ${fechaCorta(desde)} ${desde.getFullYear()} a ${fechaCorta(hasta)} ${hasta.getFullYear()}. Cada una se compara con las de su misma época.</p></div></div>
+      ${receta.length ? `<dl>${receta.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : '<p>Todavía nada destaca con claridad: sigue publicando y mira esta pestaña cada semana.</p>'}</div>
+    ${lista.map(k => igHallazgo(H[k])).join('')}
+    <div class="tarjeta c12 ig-estudio"><h2>Cómo leer esto</h2>
+      <ul><li><b>Se mide con los me gusta</b>: Instagram ya no da el alcance real de las publicaciones de hace más de unos 2 años, pero los me gusta y guardados sí. Cuando haya bastantes publicaciones nuevas, los envíos y el alcance irán ganando peso.</li>
+      <li><b>100 %</b> es lo normal para una publicación de su época: la mediana de me gusta de las 30 publicaciones que la rodean. Así 2021 y 2025 se pueden comparar.</li>
+      <li><b>Conclusión clara</b>: el grupo ganador supera al resto en al menos el 65 % de los cruces, con 8 publicaciones o más en cada lado. <b>Indicio</b>: en el 58 %, con 5 o más. Lo demás puede ser casualidad.</li>
+      <li>Las publicaciones de menos de 3 días no cuentan: aún están creciendo.</li>
+      <li>Que dos cosas vayan juntas no prueba que una cause la otra: por ejemplo, si los reels coinciden con tu mejor época, parte del efecto es la época (por eso se compara con las vecinas).</li></ul></div>
   </div>`;
 }
 
@@ -293,18 +549,29 @@ function igPublicaciones(r) {
       <label class="vh" for="ig-f-tipo">Formato</label><select class="control" id="ig-f-tipo"><option value="todos">todos los formatos</option>${opc(IG_TIPOS, f.tipo)}</select>
       <label class="vh" for="ig-f-tema">Tema</label><select class="control" id="ig-f-tema"><option value="todos">todos los temas</option>${opc(IG_TEMAS, f.tema)}</select>
       <label class="vh" for="ig-f-q">Buscar</label><input class="control ig-buscar" id="ig-f-q" type="search" placeholder="buscar en el texto" value="${esc(f.q)}">
+      ${igMovil() ? `<label class="vh" for="ig-orden-movil">Ordenar</label><select class="control" id="ig-orden-movil">${[['fecha', 'más recientes'], ['alcance', 'más alcance'], ['visualizaciones', 'más visualizaciones'], ['meGusta', 'más me gusta'], ['compartidos', 'más envíos'], ['envios', 'más envíos por alcance'], ['er', 'más interacción por alcance']].map(([k, e]) => `<option value="${k}"${k === ig.orden.campo ? ' selected' : ''}>${e}</option>`).join('')}</select>` : ''}
       <span class="ig-cuenta">${nf(lista.length)} publicaciones${med != null ? `, alcance mediano ${compacto(med)}` : ''}</span>
       <button type="button" class="boton" id="ig-exportar">descargar CSV</button>
     </div>
-    <div class="tabla-envoltura"><table class="datos ig-tabla"><caption class="vh">Publicaciones de Instagram</caption>
+    ${igMovil() ? igListaMovil(lista, med) : `<div class="tabla-envoltura"><table class="datos ig-tabla"><caption class="vh">Publicaciones de Instagram</caption>
       <thead><tr>${th('fecha', 'Fecha')}<th scope="col">Formato</th><th scope="col">Tema</th><th scope="col">Texto</th>${th('visualizaciones', 'Visualiz.', 1)}${th('alcance', 'Alcance', 1)}${th('meGusta', 'Me gusta', 1)}${th('comentarios', 'Coment.', 1)}${th('compartidos', 'Envíos', 1)}${th('guardados', 'Guard.', 1)}${th('seguidores', 'Seguid.', 1)}${th('envios', 'Env./alc.', 1)}${th('er', 'Inter./alc.', 1)}</tr></thead>
       <tbody>${lista.map(p => { const idx = med && p.alcance != null ? p.alcance / med : null; return `<tr class="${idx == null ? '' : idx >= 1.5 ? 'en-alza' : idx < 0.6 ? 'revisar' : ''}">
         <td>${fechaCorta(p.fecha)} ${p.fecha.getFullYear() !== new Date().getFullYear() ? p.fecha.getFullYear() : ''}<small class="ig-sub">${IG_DIAS[igDia(p.fecha)].slice(0, 3)}, ${igHora(p.fecha)}</small></td>
         <td>${IG_TIPOS[p.tipo]}${p.original === false ? '<small class="ig-sub">no original</small>' : ''}</td><td>${IG_TEMAS[p.tema]}</td>
         <td class="titulo">${p.enlace ? `<a href="${esc(p.enlace)}" target="_blank" rel="noopener">${esc(p.texto.slice(0, 110) || '(sin texto)')}</a>` : esc(p.texto.slice(0, 110) || '(sin texto)')}</td>
         ${celda(p.visualizaciones)}${celda(p.alcance)}${celda(p.meGusta)}${celda(p.comentarios)}${celda(p.compartidos)}${celda(p.guardados)}${celda(p.seguidores)}
-        <td class="num">${p.alcance ? pct(p.compartidos / p.alcance, 2) ?? '–' : '–'}</td><td class="num">${p.alcance ? pct(p.interacciones / p.alcance) ?? '–' : '–'}</td></tr>`; }).join('')}</tbody></table></div>
+        <td class="num">${p.alcance ? pct(p.compartidos / p.alcance, 2) ?? '–' : '–'}</td><td class="num">${p.alcance ? pct(p.interacciones / p.alcance) ?? '–' : '–'}</td></tr>`; }).join('')}</tbody></table></div>`}
     <p class="nota-tareas">Fila azul: más de 1,5 veces el alcance mediano del periodo. Fila coral: menos de 0,6 veces.</p></div>`;
+}
+function igListaMovil(lista, med) {
+  if (!lista.length) return `<div class="vacio-grande">${sinDatos('Nada con estos filtros')}</div>`;
+  const c = (etq, v) => `<span>${etq}<b>${v ?? '–'}</b></span>`;
+  // Con cientos de publicaciones el móvil se atasca: se pintan las 150 primeras.
+  return `<ul class="ig-lista">${lista.slice(0, 150).map(p => { const idx = med && p.alcance != null ? p.alcance / med : null; const t = esc(p.texto.slice(0, 120) || '(sin texto)');
+    return `<li class="${idx == null ? '' : idx >= 1.5 ? 'en-alza' : idx < 0.6 ? 'revisar' : ''}"><div class="t">${p.enlace ? `<a href="${esc(p.enlace)}" target="_blank" rel="noopener">${t}</a>` : t}</div>
+      <div class="m">${fechaCorta(p.fecha)} ${p.fecha.getFullYear()}, ${IG_DIAS[igDia(p.fecha)].slice(0, 3)} ${igHora(p.fecha)} · ${IG_TIPOS[p.tipo]} · ${IG_TEMAS[p.tema]}</div>
+      <div class="cifras">${c('Alcance', p.alcance != null ? compacto(p.alcance) : null)}${c('Me gusta', p.meGusta != null ? compacto(p.meGusta) : null)}${c('Envíos', p.compartidos != null ? nf(p.compartidos) : null)}${c('Env./alc.', p.alcance ? pct(p.compartidos / p.alcance, 1) : null)}</div></li>`; }).join('')}</ul>
+    ${lista.length > 150 ? `<p class="nota-tareas">Se ven las 150 primeras de ${nf(lista.length)}. Filtra o busca para ver otras.</p>` : ''}`;
 }
 function igExportar() {
   const cols = ['id', 'fecha', 'tipo', 'tema', 'original', 'texto', 'enlace', 'visualizaciones', 'alcance', 'me_gusta', 'comentarios', 'compartidos', 'guardados', 'seguidores_ganados', 'visitas_perfil', 'tiempo_medio_s', 'notas'];
@@ -417,7 +684,7 @@ function igCrecimiento(r) {
 }
 function igLinea(puntos, fmt) {
   if (puntos.length < 2) return `<div class="vacio-grande">${sinDatos(puntos.length ? 'Hace falta más de un día' : 'Sin datos en este periodo')}</div>`;
-  const W = 640, H = 200, L = 52, B = 24;
+  const W = igW(640), H = 200, L = 52, B = 24;
   const ys = puntos.map(p => p.y); let min = Math.min(...ys), max = Math.max(...ys); if (min === max) { min -= 1; max += 1; }
   const x0 = +puntos[0].x, x1 = +puntos[puntos.length - 1].x;
   const X = t => L + (t - x0) / Math.max(1, x1 - x0) * (W - L - 8), Y = v => 8 + (1 - (v - min) / (max - min)) * (H - B - 16);
@@ -434,7 +701,7 @@ function igLinea(puntos, fmt) {
 function igColumnas(c) {
   const d = c.filter(x => x.altas != null || x.bajas != null);
   if (!d.length) return `<div class="vacio-grande">${sinDatos('Llega con la API (follows_and_unfollows)')}</div>`;
-  const W = 640, H = 200, max = Math.max(1, ...d.map(x => Math.max(x.altas || 0, x.bajas || 0))), w = (W - 16) / d.length;
+  const W = igW(640), H = 200, max = Math.max(1, ...d.map(x => Math.max(x.altas || 0, x.bajas || 0))), w = (W - 16) / d.length;
   return `<div class="grafica-envoltura"><svg class="ig-linea" viewBox="0 0 ${W} ${H}" role="img" aria-label="Altas y bajas diarias">
     <line x1="8" x2="${W - 8}" y1="${H / 2}" y2="${H / 2}" class="reticula"/>
     ${d.map((x, i) => { const ha = (x.altas || 0) / max * (H / 2 - 12), hb = (x.bajas || 0) / max * (H / 2 - 12); return `<g><title>${fechaCorta(x.fecha)}: +${x.altas ?? 0}, −${x.bajas ?? 0}</title><rect x="${8 + i * w + 1}" y="${H / 2 - ha}" width="${Math.max(1, w - 2)}" height="${ha}" fill="var(--azul)" rx="2"/><rect x="${8 + i * w + 1}" y="${H / 2}" width="${Math.max(1, w - 2)}" height="${hb}" fill="var(--coral)" rx="2"/></g>`; }).join('')}
@@ -448,7 +715,7 @@ function igHistorial() {
   const meses = {}; h.forEach(x => { const k = `${x.fecha.getFullYear()}-${String(x.fecha.getMonth() + 1).padStart(2, '0')}`; meses[k] = (meses[k] || 0) + x.n; });
   const claves = Object.keys(meses).sort(); const ini = claves[0].split('-').map(Number), fin = claves[claves.length - 1].split('-').map(Number);
   const serie = []; for (let y = ini[0], m = ini[1]; y < fin[0] || (y === fin[0] && m <= fin[1]); m === 12 ? (y++, m = 1) : m++) { const k = `${y}-${String(m).padStart(2, '0')}`; serie.push({ k, y, m, n: meses[k] || 0 }); }
-  const max = Math.max(1, ...serie.map(x => x.n)), W = 900, H = 170, w = W / serie.length;
+  const max = Math.max(1, ...serie.map(x => x.n)), W = igW(900), H = 170, w = W / serie.length;
   const top = [...serie].sort((a, b) => b.n - a.n).slice(0, 3);
   const total = h.reduce((a, x) => a + x.n, 0);
   return `<div class="tarjeta c12"><div class="tarjeta-cab"><div><h2>Cuándo llegaron tus seguidores actuales</h2><p class="sub">${nf(total)} seguidores, por el mes en que empezaron a seguirte. Los que se fueron no aparecen. Mejores meses: ${top.map(t => `${MESES[t.m - 1]} de ${t.y} (${nf(t.n)})`).join(', ')}.</p></div></div>
@@ -654,8 +921,9 @@ document.addEventListener('click', ev => {
 });
 document.addEventListener('change', ev => {
   const id = ev.target.id;
-  if (id === 'ig-periodo') { ig.periodo = ev.target.value; guardado('ig-periodo', ig.periodo); igPintar(); }
+  if (id === 'ig-periodo') { if (ig.vista === 'conclusiones') { ig.periodoConc = ev.target.value; guardado('ig-periodo-conc', ig.periodoConc); } else { ig.periodo = ev.target.value; guardado('ig-periodo', ig.periodo); } igPintar(); }
   else if (id === 'ig-f-tipo' || id === 'ig-f-tema') { ig.filtro[id === 'ig-f-tipo' ? 'tipo' : 'tema'] = ev.target.value; igPintar(); }
+  else if (id === 'ig-orden-movil') { ig.orden = { campo: ev.target.value, dir: 'descending' }; igPintar(); }
   else if (id === 'ig-mapa-metrica') { ig.metricaMapa = ev.target.value; guardado('ig-mapa', ig.metricaMapa); igPintar(); }
   else if (id === 'ig-importar' && ev.target.files[0]) igImportar(ev.target.files[0]);
 });
@@ -684,6 +952,8 @@ function ponerEspacio(e) {
   if (location.hash !== '#' + e) history.replaceState(null, '', '#' + e);
 }
 document.addEventListener('click', ev => { const b = ev.target.closest('[data-espacio]'); if (b) { ponerEspacio(b.dataset.espacio); window.scrollTo({ top: 0 }); } });
+let igEraMovil = igMovil();
+addEventListener('resize', () => { if (igMovil() !== igEraMovil) { igEraMovil = igMovil(); igPintar(); } });
 const igCab = document.getElementById('ig-cabecera');
 addEventListener('scroll', () => igCab.classList.toggle('pegada', scrollY > 8), { passive: true });
 ponerEspacio(location.hash === '#instagram' ? 'instagram' : location.hash === '#bitacora' ? 'bitacora' : guardado('espacio') || 'bitacora');
