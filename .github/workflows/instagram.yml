@@ -1,8 +1,8 @@
 name: estadísticas de Instagram
 
+# La sincronización de cada 6 horas la hace ya el vigía (instagram-directo.yml): si las dos guardaban a la vez,
+# chocaban. Esta queda para lanzarla a mano (por ejemplo, con «completo» para repasar todas las publicaciones).
 on:
-  schedule:
-    - cron: '35 */6 * * *'   # cada 6 horas (las historias solo duran 24 h en la API)
   workflow_dispatch:
     inputs:
       dias:

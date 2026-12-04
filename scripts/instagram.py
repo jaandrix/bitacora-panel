@@ -229,7 +229,8 @@ def sync(dias, completo=False):
     if MADRID is None:
         sys.exit('Falta la zona horaria de Madrid: pip install tzdata')
     avisos = []
-    guardadas = {v['id'] for v in leer_csv('publicaciones.csv') if v.get('alcance')}
+    # Ya guardadas (por id o por enlace: el archivo de Instagram y la API no siempre dan el mismo id).
+    guardadas = {k for v in leer_csv('publicaciones.csv') if v.get('alcance') for k in (v.get('id'), v.get('enlace')) if k}
     limite = datetime.now(timezone.utc) - timedelta(days=30)
     yo = conectar()
     hoy = datetime.now(MADRID).date()
@@ -241,7 +242,8 @@ def sync(dias, completo=False):
         tipo = 'reel' if m.get('media_product_type') == 'REELS' else 'carrusel' if m.get('media_type') == 'CAROUSEL_ALBUM' else 'reel' if m.get('media_type') == 'VIDEO' else 'foto'
         # Las de más de 30 días ya casi no cambian: sus métricas se piden una vez (o con --completo).
         reciente = datetime.strptime(m['timestamp'], '%Y-%m-%dT%H:%M:%S%z') > limite
-        ins = insights(m['id'], REEL if tipo == 'reel' else FEED) if completo or reciente or m['id'] not in guardadas else {}
+        ya = m['id'] in guardadas or m.get('permalink') in guardadas
+        ins = insights(m['id'], REEL if tipo == 'reel' else FEED) if completo or reciente or not ya else {}
         nuevas.append(fila_publicacion(m, ins, tipo))
     # Historias: la API solo da las de las últimas 24 h.
     try:
