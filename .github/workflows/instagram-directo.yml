@@ -39,7 +39,7 @@ jobs:
           fin=$(( $(date +%s) + 340 * 60 ))
           while [ "$(date +%s)" -lt "$fin" ]; do
             git pull --rebase -q || { git rebase --abort 2>/dev/null; git reset -q --hard origin/main; }
-            python scripts/instagram.py vigia || echo "vuelta con error, sigo"
+            rc=0; python scripts/instagram.py vigia || rc=$?
             git add datos/instagram
             if ! git diff --cached --quiet; then
               git commit -q -m "Instagram en directo $(TZ=Europe/Madrid date +%H:%M)"
@@ -50,6 +50,8 @@ jobs:
                 sleep 5
               done
             fi
+            if [ "$rc" = 3 ]; then echo "Meta ha cortado el acceso a la API: paro y lo reintenta la programación de cada hora"; touch "$RUNNER_TEMP/parar"; break; fi
+            [ "$rc" = 0 ] || echo "vuelta con error ($rc), sigo"
             # Hasta el siguiente múltiplo de 10 minutos (y medio minuto más).
             sleep $(( 600 - $(date +%s) % 600 + 30 ))
           done
@@ -57,4 +59,4 @@ jobs:
         if: success() || failure()   # si lo cancelas a mano, no se relanza
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run instagram-directo.yml --ref main --repo "$GITHUB_REPOSITORY"
+        run: if [ ! -f "$RUNNER_TEMP/parar" ]; then gh workflow run instagram-directo.yml --ref main --repo "$GITHUB_REPOSITORY"; fi

@@ -199,6 +199,7 @@ function igAvisos(r, act, porDia) {
   if (juntas >= 3) av.push(['coral', `${juntas} publicaciones salieron menos de 2 horas después de la anterior. Separa al menos 3 horas salvo noticia de última hora.`]);
   const est = ig.datos.estado;
   if (est?.token_caduca) { const d = (new Date(est.token_caduca) - new Date()) / 864e5; if (d < 10) av.push(['coral', `El permiso de la API caduca en ${nf(Math.max(0, d))} días. Renuévalo (pestaña «datos.»).`]); }
+  if (est?.api_bloqueada) av.unshift(['coral', `Meta no deja leer las estadísticas desde el ${igFechaLarga(est.api_bloqueada.desde)} («${est.api_bloqueada.mensaje}»). Las cifras están paradas; se reintenta cada hora.`]);
   (est?.avisos || []).slice(0, 4).forEach(a => av.push(['gris', 'Sincronización: ' + a]));
   if (!av.length) av.push(['azul', 'Nada raro. Sigue así.']);
   return `<ul class="ig-avisos">${av.map(([c, t]) => `<li class="${c}">${esc(t)}</li>`).join('')}</ul>`;
@@ -825,6 +826,7 @@ function igDatos() {
       ${fila('estado.json', 'Última sincronización, caducidad del permiso y avisos', est ? 'sí' : '–')}
       </tbody></table></div>
       ${est?.token_caduca ? `<p class="nota-tareas">El permiso de la API caduca el ${igFechaLarga(est.token_caduca)}. El script lo renueva solo si está el secreto <code>GH_PAT</code>.</p>` : ''}
+      ${est?.api_bloqueada ? `<ul class="ig-avisos"><li class="coral">Meta no deja leer las estadísticas desde el ${igFechaLarga(est.api_bloqueada.desde)}: «${esc(est.api_bloqueada.mensaje)}».</li></ul>` : ''}
       ${(est?.avisos || []).length ? `<ul class="ig-avisos">${est.avisos.map(a => `<li class="gris">${esc(a)}</li>`).join('')}</ul>` : ''}</div>
     <div class="tarjeta c6"><div class="tarjeta-cab"><div><h2>Importar el CSV de Meta</h2><p class="sub">Desde Meta Business Suite: Estadísticas, Contenido, Exportar datos</p></div></div>
       <p>Elige el CSV que exporta Meta. El panel lo convierte a <code>publicaciones.csv</code>, lo junta con lo que ya hay (sin pisar tus temas ni marcas de original) y te lo deja descargar. Súbelo a <code>datos/instagram/</code> o pásaselo a Claude, que lo hace con <code>scripts/instagram.py importar</code>.</p>

@@ -137,7 +137,10 @@ def api(ruta, **params):
             return json.load(r)
     except urllib.error.HTTPError as e:
         try:
-            msg = json.load(e).get('error', {}).get('message', str(e))
+            err = json.load(e).get('error', {})
+            # Código, subcódigo y tipo: sin ellos no se sabe por qué Meta rechaza (permiso, bloqueo, token caducado…).
+            extra = ', '.join(f'{k} {err[k]}' for k in ('code', 'error_subcode', 'type') if err.get(k) is not None)
+            msg = err.get('message', str(e)) + (f' ({extra}; HTTP {e.code})' if extra else f' (HTTP {e.code})')
         except Exception:
             msg = str(e)
         raise ErrorAPI(msg) from None
@@ -399,11 +402,23 @@ def seguir():
 def vigia():
     """Una vuelta del vigilante: fotos de las publicaciones recientes y, si la última sincronización tiene más de 6 h, sync.
     GitHub retrasa horas las acciones programadas; instagram-directo.yml llama a esto cada 10 minutos en un bucle que se releva solo."""
+    est = leer_json('estado.json', {}) or {}
     try:
         seguir()
-    except (ErrorAPI, OSError) as e:
+    except ErrorAPI as e:
+        # Si Meta corta el acceso, se deja dicho en estado.json (el panel lo enseña) y se sale con el código 3:
+        # el bucle para y no se releva; la programación de cada hora lo vuelve a intentar.
         print('seguir:', e)
-    est = leer_json('estado.json', {}) or {}
+        if not est.get('api_bloqueada'):
+            est['api_bloqueada'] = {'desde': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'mensaje': str(e)}
+        else:
+            est['api_bloqueada']['mensaje'] = str(e)
+        escribir_json('estado.json', est)
+        sys.exit(3)
+    except OSError as e:
+        print('seguir:', e)
+    if est.pop('api_bloqueada', None):
+        escribir_json('estado.json', est)
     try:
         ultima = datetime.fromisoformat(est.get('ultima_sync', ''))
     except ValueError:
