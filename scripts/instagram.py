@@ -229,8 +229,10 @@ def sync(dias, completo=False):
     if MADRID is None:
         sys.exit('Falta la zona horaria de Madrid: pip install tzdata')
     avisos = []
-    # Ya guardadas (por id o por enlace: el archivo de Instagram y la API no siempre dan el mismo id).
-    guardadas = {k for v in leer_csv('publicaciones.csv') if v.get('alcance') for k in (v.get('id'), v.get('enlace')) if k}
+    # Ya guardadas (por id o por enlace: el archivo de Instagram y la API no siempre dan el mismo id). Las de más de
+    # 30 días solo se piden la primera vez: muchas antiguas (de antes de la cuenta profesional) no tienen estadísticas,
+    # y pedirlas en cada sincronización costaba cientos de llamadas.
+    guardadas = {k for v in leer_csv('publicaciones.csv') for k in (v.get('id'), v.get('enlace')) if k}
     limite = datetime.now(timezone.utc) - timedelta(days=30)
     yo = conectar()
     hoy = datetime.now(MADRID).date()
