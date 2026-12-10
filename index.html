@@ -399,6 +399,30 @@ dialog.eleccion label.etq { font: 500 12px var(--mono); color: var(--texto-2); }
 .uso-claude-dias { display: flex; align-items: flex-end; gap: 3px; height: 48px; }
 .uso-claude-dias i { flex: 1; background: var(--linea); border-radius: 2px 2px 0 0; }
 .uso-claude p { margin: 0; }
+/* Lanzamiento: el plan de publicación en las tiendas (datos/lanzamiento.json, lo marca Claude) */
+.lz-cifras { display: flex; gap: 32px; flex-wrap: wrap; align-items: baseline; }
+.lz-cifras b { display: block; font: 600 34px/1 var(--titulo); letter-spacing: -.5px; }
+.lz-cifras span { font: 500 12px/1.4 var(--mono); color: var(--texto-2); }
+.lz-barra { height: 6px; margin-top: 18px; border-radius: 3px; background: var(--superficie-2); overflow: hidden; }
+.lz-barra i { display: block; height: 100%; background: var(--tinta); border-radius: 3px; }
+.lz-tabla { width: 100%; border-collapse: collapse; }
+.lz-tabla td { padding: 10px 0; border-top: 1px solid var(--linea); vertical-align: top; }
+.lz-tabla tr:first-child td { border-top: 0; }
+.lz-tabla td:last-child { text-align: right; white-space: nowrap; padding-left: 16px; font-weight: 600; }
+.lz-tabla small { display: block; color: var(--texto-2); font-weight: 400; margin-top: 2px; }
+.lz-lista { list-style: none; margin: 0; padding: 0; }
+.lz-lista li { display: grid; grid-template-columns: 20px 1fr auto; gap: 12px; padding: 11px 0; border-top: 1px solid var(--linea); }
+.lz-lista li:first-child { border-top: 0; }
+.lz-casilla { width: 16px; height: 16px; margin-top: 2px; border: 1.5px solid var(--tinta); border-radius: 4px; display: grid; place-items: center; color: var(--superficie); }
+.lz-lista li.hecho .lz-casilla { background: var(--tinta); }
+.lz-casilla svg { width: 12px; height: 12px; }
+.lz-lista li.hecho b { color: var(--texto-2); text-decoration: line-through; text-decoration-thickness: 1px; font-weight: 500; }
+.lz-lista b { font-weight: 600; }
+.lz-lista p { margin: 4px 0 0; color: var(--texto-2); font-size: 13px; line-height: 1.5; }
+.lz-quien { font: 500 12px/1.4 var(--mono); color: var(--texto-2); white-space: nowrap; }
+.lz-fase-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 14px; }
+.lz-fase-cab span { font: 500 12px/1.4 var(--mono); color: var(--texto-2); }
+
 /* Pulsos: dos espacios (Bitácora e Instagram) */
 .espacios { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border: 1px solid var(--linea); border-radius: 14px; background: var(--fondo); }
 .espacios button { all: unset; cursor: pointer; text-align: center; padding: 8px 4px; border-radius: 10px; font: 500 13px/1.2 var(--texto); }
@@ -684,7 +708,8 @@ table.datos td.titulo { font-size: 12.5px; }
 
     <div class="aviso-ejemplo" id="aviso-ejemplo" role="status">Estás viendo datos ficticios de ejemplo. Desactívalos en Ajustes.</div>
 
-    <section id="vista-resumen" class="vista"></section>
+    <section id="vista-lanzamiento" class="vista"></section>
+    <section id="vista-resumen" class="vista oculto"></section>
     <section id="vista-tareas" class="vista oculto"></section>
     <section id="vista-decisiones" class="vista oculto"></section>
     <section id="vista-encuesta" class="vista oculto"></section>
@@ -744,14 +769,16 @@ const ICONOS = {
   fallo: '<svg viewBox="0 0 100 100" fill="currentColor" fill-rule="evenodd"><path d="M50 6l46 84H4zm-6 32v26h12V38zm0 32v12h12V70z"/></svg>',
   flecha: '<svg viewBox="0 0 100 100" fill="currentColor"><path d="M30 14l12-12 48 48-48 48-12-12 36-36z"/></svg>',
 };
-const VISTAS = [['resumen', 'resumen.'], ['decisiones', 'decisiones.'], ['tareas', 'tareas.'], ['encuesta', 'encuesta.'], ['auditoria', 'auditoría.'], ['uso', 'uso de la app.'], ['redes', 'redes.'], ['videos', 'vídeos.'], ['campanas', 'campañas.'], ['biblioteca', 'biblioteca.'], ['ajustes', 'ajustes.']];
+const VISTAS = [['lanzamiento', 'lanzamiento.'], ['resumen', 'resumen.'], ['decisiones', 'decisiones.'], ['tareas', 'tareas.'], ['encuesta', 'encuesta.'], ['auditoria', 'auditoría.'], ['uso', 'uso de la app.'], ['redes', 'redes.'], ['videos', 'vídeos.'], ['campanas', 'campañas.'], ['biblioteca', 'biblioteca.'], ['ajustes', 'ajustes.']];
+// Hasta la publicación en las tiendas (2027), el pulso se centra en el lanzamiento: lo demás sigue ahí, sin botón.
+const VISTAS_OCULTAS = new Set(['resumen', 'encuesta', 'auditoria', 'redes', 'videos', 'campanas', 'biblioteca']);
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const DIAS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 const FRANJAS = [[6, 10, '6–10'], [10, 13, '10–13'], [13, 16, '13–16'], [16, 19, '16–19'], [19, 22, '19–22'], [22, 30, '22–2']];
 
 const guardado = (k, v) => { try { if (v === undefined) return localStorage.getItem('panel-' + k); localStorage.setItem('panel-' + k, v); } catch (e) { return null; } };
 const estado = {
-  vista: guardado('vista') || 'resumen',
+  vista: VISTAS_OCULTAS.has(guardado('vista')) || !guardado('vista') ? 'lanzamiento' : guardado('vista'),
   ejemplo: guardado('ejemplo') === '1',
   periodo: null, red: 'todas',
   orden: { campo: 'fecha', dir: 'descending' },
@@ -999,7 +1026,7 @@ function pintar() {
   document.getElementById('subtitulo').textContent = etqRango;
   document.getElementById('aviso-ejemplo').classList.toggle('visible', estado.ejemplo);
 
-  document.getElementById('nav').innerHTML = VISTAS.map(([id, etq]) => `<button type="button" data-vista="${id}"${id === estado.vista ? ' aria-current="page"' : ''}>${etq}</button>`).join('');
+  document.getElementById('nav').innerHTML = VISTAS.filter(([id]) => !VISTAS_OCULTAS.has(id) || id === estado.vista).map(([id, etq]) => `<button type="button" data-vista="${id}"${id === estado.vista ? ' aria-current="page"' : ''}>${etq}</button>`).join('');
   VISTAS.forEach(([id]) => document.getElementById('vista-' + id).classList.toggle('oculto', id !== estado.vista));
   document.getElementById('titulo').textContent = estado.vista === 'resumen' ? 'bitácora.' : VISTAS.find(v => v[0] === estado.vista)[1];
 
@@ -1011,6 +1038,7 @@ function pintar() {
   document.querySelector('.filtros').classList.toggle('oculto', estado.vista === 'tareas');
   document.getElementById('red').classList.toggle('oculto', estado.vista === 'uso');
   if (estado.vista === 'uso') document.getElementById('subtitulo').textContent = `Qué apartados se abren, de forma anónima, ${etqRango}`;
+  if (estado.vista === 'lanzamiento') { document.querySelector('.filtros').classList.add('oculto'); document.getElementById('subtitulo').textContent = 'App Store y Google Play: lo que cuesta, lo que piden y cada paso hasta publicar.'; return pintarLanzamiento(); }
   if (estado.vista === 'tareas') { document.getElementById('subtitulo').textContent = 'Lo que Claude está haciendo para Bitácora, lo pendiente y tus recordatorios'; return pintarTareas(); }
   if (estado.vista === 'decisiones') { document.querySelector('.filtros').classList.add('oculto'); document.getElementById('subtitulo').textContent = 'Lo que necesito que decidas, con el esfuerzo de cada opción.'; return pintarDecisiones(); }
   if (estado.vista === 'auditoria') { document.querySelector('.filtros').classList.add('oculto'); document.getElementById('subtitulo').textContent = 'La auditoría de ChatGPT, revisada contra el código: marca lo que quieres que haga.'; return aud.datos ? pintarAuditoria() : cargarAuditoria(); }
@@ -1291,6 +1319,39 @@ function pintarAjustes() {
     </div>
   </div>`;
 }
+
+// ------------------------------------------------------------ lanzamiento
+// datos/lanzamiento.json lo escribe Claude (scripts/lanzamiento.py marca y desmarca casillas) y el panel lo lee cada 20 s.
+const lanz = { datos: null, error: null };
+async function cargarLanzamiento() {
+  try { const r = await fetch('datos/lanzamiento.json?t=' + Date.now(), { cache: 'no-store' }); lanz.datos = await r.json(); lanz.error = null; }
+  catch (e) { lanz.error = 'No se pudo leer datos/lanzamiento.json.'; }
+  if (estado.vista === 'lanzamiento') pintarLanzamiento();
+}
+function pintarLanzamiento() {
+  const el = document.getElementById('vista-lanzamiento');
+  const d = lanz.datos;
+  if (!d) { el.innerHTML = `<div class="rejilla"><div class="tarjeta c12">${sinDatos(lanz.error || 'Cargando…')}</div></div>`; if (!lanz.error) cargarLanzamiento(); return; }
+  const todos = d.fases.flatMap(f => f.items);
+  const hechos = todos.filter(i => i.hecho).length;
+  const dias = Math.ceil((new Date(d.inicio + 'T00:00:00') - new Date(new Date().toDateString())) / 864e5);
+  const fila = i => `<li class="${i.hecho ? 'hecho' : ''}"><span class="lz-casilla" aria-hidden="true">${i.hecho ? ICONO_SI : ''}</span><div><b>${esc(i.texto)}</b>${i.detalle ? `<p>${esc(i.detalle)}</p>` : ''}</div><span class="lz-quien">${esc(i.quien || '')}</span></li>`;
+  const fase = f => { const h = f.items.filter(i => i.hecho).length; return `<div class="tarjeta c6"><div class="lz-fase-cab"><h2>${esc(f.titulo)}</h2><span>${esc(f.plazo)}, ${h} de ${f.items.length}</span></div><ul class="lz-lista" aria-label="${esc(f.titulo)}">${f.items.map(fila).join('')}</ul></div>`; };
+  el.innerHTML = `<div class="rejilla">
+    <div class="tarjeta c12"><div class="lz-cifras">
+      <div><b>${dias > 0 ? dias : 0}</b><span>${dias > 0 ? 'días para empezar (1 de enero)' : 'la publicación ya ha empezado'}</span></div>
+      <div><b>${hechos} de ${todos.length}</b><span>casillas hechas</span></div>
+      <div><b>0,99 €</b><span>la app, pago único</span></div>
+      <div><b>gratis</b><span>la web, con todo</span></div>
+    </div><div class="lz-barra" role="progressbar" aria-valuemin="0" aria-valuemax="${todos.length}" aria-valuenow="${hechos}"><i style="width:${todos.length ? hechos / todos.length * 100 : 0}%"></i></div>
+    <p class="sub" style="margin-top:14px">${esc(d.resumen)}</p></div>
+    <div class="tarjeta c6"><div class="tarjeta-cab"><div><h2>costes.</h2></div></div><table class="lz-tabla">${d.costes.map(c => `<tr><td>${esc(c.concepto)}<small>${esc([c.cuando, c.nota].filter(Boolean).join('. '))}</small></td><td>${esc(c.importe)}</td></tr>`).join('')}</table></div>
+    <div class="tarjeta c6"><div class="tarjeta-cab"><div><h2>cuánto deja cada venta.</h2><p class="sub">Con las comisiones de pequeño desarrollador.</p></div></div><table class="lz-tabla">${d.cuentas.map(c => `<tr><td>${esc(c.concepto)}</td><td>${esc(c.valor)}</td></tr>`).join('')}</table></div>
+    ${d.fases.map(fase).join('')}
+    <div class="tarjeta c12"><div class="lz-fase-cab"><h2>para después.</h2><span>pendiente, todavía sin programar</span></div><ul class="lz-lista">${d.despues.map(fila).join('')}</ul></div>
+  </div>`;
+}
+setInterval(() => { if (estado.vista === 'lanzamiento' && !document.hidden) cargarLanzamiento(); }, 20000);
 
 // ------------------------------------------------------------ encuesta
 // Google Forms guarda las respuestas en una hoja de cálculo; publicada como CSV (Archivo → Compartir → Publicar en

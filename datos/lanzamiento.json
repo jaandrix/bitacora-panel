@@ -1,0 +1,123 @@
+{
+  "actualizado": "2026-12-10",
+  "inicio": "2027-01-01",
+  "resumen": "Bitácora en el App Store y en Google Play. Móvil: 0,99 € de pago único en las dos tiendas. Ordenador (la web): gratis y con todo. Las casillas las marca Claude con scripts/lanzamiento.py al terminar cada cosa.",
+  "costes": [
+    { "concepto": "Apple Developer Program", "importe": "99 €", "cuando": "cada año", "nota": "Si no se renueva, la app desaparece de la tienda." },
+    { "concepto": "Google Play Console", "importe": "25 $ (unos 22-24 €)", "cuando": "una vez", "nota": "Sin cuota anual." },
+    { "concepto": "Mac, firma y compilación", "importe": "0 €", "cuando": "", "nota": "Se compila y firma en GitHub Actions (el repositorio es público y los minutos de macOS son gratis)." },
+    { "concepto": "12 personas para la prueba de Android", "importe": "0 €", "cuando": "14 días", "nota": "Amigos y familia. Hay servicios de pago que los venden: no hacen falta." },
+    { "concepto": "Gestor y alta en Hacienda", "importe": "por confirmar", "cuando": "antes de la primera venta", "nota": "Lo que pagan las tiendas es una actividad económica. Hay que confirmar con un gestor el alta censal y si toca autónomos." }
+  ],
+  "cuentas": [
+    { "concepto": "Precio en la tienda", "valor": "0,99 € con IVA incluido" },
+    { "concepto": "Sin el IVA español (21 %)", "valor": "0,82 €" },
+    { "concepto": "Comisión de la tienda (15 %)", "valor": "-0,12 €" },
+    { "concepto": "Te queda por venta en España", "valor": "unos 0,70 €" },
+    { "concepto": "Ventas para cubrir el primer año (unos 124 €)", "valor": "unas 178" },
+    { "concepto": "Ventas al año para cubrir Apple desde el segundo año", "valor": "unas 142" }
+  ],
+  "fases": [
+    {
+      "id": "f0",
+      "titulo": "decidir.",
+      "plazo": "10 al 20 de diciembre",
+      "items": [
+        { "id": "d-precio", "texto": "Modelo: móvil a 0,99 € de pago único y web gratis y con todo", "hecho": true, "quien": "Alejandro" },
+        { "id": "d-android", "texto": "Cómo será la app de Android (no existe todavía)", "detalle": "En «decisiones.».", "hecho": false, "quien": "Alejandro" },
+        { "id": "d-stripe", "texto": "Qué pasa con la suscripción de Stripe, los socios fundadores y las cuentas legado", "detalle": "En «decisiones.».", "hecho": false, "quien": "Alejandro" },
+        { "id": "d-comerciante", "texto": "Qué dirección, teléfono y correo se publican en las tiendas", "detalle": "Vender en la UE obliga a enseñarlos en la ficha (en Apple, por la ley de servicios digitales; Google enseña la dirección en las apps de pago). Mejor un apartado de correos o una dirección profesional que la de casa.", "hecho": false, "quien": "Alejandro" },
+        { "id": "d-fiscal", "texto": "Hablar con un gestor: alta en Hacienda (036/037) y si toca darse de alta de autónomo", "hecho": false, "quien": "Alejandro" },
+        { "id": "d-pwa", "texto": "Si la web en el móvil sigue gratis o solo se ofrece la app", "detalle": "En «decisiones.».", "hecho": false, "quien": "Alejandro" },
+        { "id": "d-ipad", "texto": "Solo iPhone o también iPad (con iPad hacen falta capturas de iPad)", "hecho": false, "quien": "Alejandro" }
+      ]
+    },
+    {
+      "id": "f1",
+      "titulo": "preparar sin pagar nada.",
+      "plazo": "hasta el 31 de diciembre",
+      "items": [
+        { "id": "p-pagos-app", "texto": "Quitar de la app de iPhone todo lo de pagar: precios, prueba gratuita, Stripe y enlaces a pagar en la web", "detalle": "Regla 3.1.1 de Apple: una app no puede mandar a pagar fuera de la tienda.", "hecho": false, "quien": "Claude" },
+        { "id": "p-muro-web", "texto": "Web gratis y con todo: apagar el muro de pago y la pantalla de prueba terminada; tiene_acceso() da acceso a cualquier cuenta", "hecho": false, "quien": "Claude" },
+        { "id": "p-precios-landing", "texto": "Portada y guías: quitar los precios de la suscripción y explicar «web gratis, app 0,99 €»", "hecho": false, "quien": "Claude" },
+        { "id": "p-cifrado", "texto": "Info.plist: ITSAppUsesNonExemptEncryption = NO (solo HTTPS)", "hecho": false, "quien": "Claude" },
+        { "id": "p-privacidad-manifiesto", "texto": "Revisar PrivacyInfo.xcprivacy: motivos de las API (UserDefaults, fechas de archivos) y datos recogidos", "hecho": false, "quien": "Claude" },
+        { "id": "p-borrar-web", "texto": "Página web para pedir el borrado de la cuenta sin la app (la pide Google Play)", "hecho": false, "quien": "Claude" },
+        { "id": "p-legal", "texto": "Política de privacidad y condiciones al día con el pago en las tiendas (legal.html)", "hecho": false, "quien": "Claude" },
+        { "id": "p-soporte", "texto": "Página de soporte con un correo de contacto (Apple pide una URL de soporte)", "hecho": false, "quien": "Claude" },
+        { "id": "p-cuenta-revision", "texto": "Cuenta de prueba con la semana de ejemplo para los revisores de Apple y Google", "hecho": false, "quien": "Claude" },
+        { "id": "p-nombre", "texto": "Comprobar que el nombre «Bitácora» está libre en las dos tiendas y elegir el subtítulo", "hecho": false, "quien": "Claude" },
+        { "id": "p-textos", "texto": "Textos de la ficha: nombre (30), subtítulo (30), palabras clave (100), descripción corta (80, Google) y larga", "hecho": false, "quien": "Claude" },
+        { "id": "p-capturas", "texto": "Capturas: iPhone de 6,9\" (1320 × 2868) y teléfono Android; gráfico de Google de 1024 × 500 e icono de 512", "detalle": "Con el estilo de la guía STOIC una vez aprobada.", "hecho": false, "quien": "Claude" },
+        { "id": "p-icono", "texto": "Icono de 1024 sin transparencia ni esquinas redondeadas", "hecho": false, "quien": "Claude" },
+        { "id": "p-testers", "texto": "Conseguir 12 personas con Android para la prueba cerrada (14 días seguidos, que la abran de verdad)", "hecho": false, "quien": "Alejandro" },
+        { "id": "p-android-app", "texto": "Montar la app de Android según la decisión (con TWA: Bubblewrap, assetlinks.json en appbitacora.es y destino Android 16, API 36)", "hecho": false, "quien": "Claude" },
+        { "id": "p-firma-ci", "texto": "Preparar el workflow de firma: certificado Apple Distribution, perfil de App Store y clave de la API de App Store Connect como secretos", "hecho": false, "quien": "Claude" }
+      ]
+    },
+    {
+      "id": "f2",
+      "titulo": "darse de alta.",
+      "plazo": "1 al 3 de enero",
+      "items": [
+        { "id": "a-apple", "texto": "Apple Developer Program como persona (99 €). Verificación de 1 a 2 días", "hecho": false, "quien": "Alejandro" },
+        { "id": "a-apple-contratos", "texto": "App Store Connect: acuerdo de apps de pago, cuenta del banco y formulario fiscal (W-8BEN)", "hecho": false, "quien": "Alejandro" },
+        { "id": "a-apple-pyme", "texto": "Pedir el Small Business Program (comisión del 15 % en vez del 30 %)", "hecho": false, "quien": "Alejandro" },
+        { "id": "a-apple-dsa", "texto": "Declararse comerciante en la UE y verificar dirección, teléfono y correo", "hecho": false, "quien": "Alejandro" },
+        { "id": "a-google", "texto": "Google Play Console como persona (25 $): DNI, teléfono y un móvil Android con la app de Play Console", "hecho": false, "quien": "Alejandro" },
+        { "id": "a-google-pagos", "texto": "Perfil de pagos de Google (comerciante) con banco y datos fiscales", "hecho": false, "quien": "Alejandro" }
+      ]
+    },
+    {
+      "id": "f3",
+      "titulo": "probar.",
+      "plazo": "3 al 17 de enero",
+      "items": [
+        { "id": "t-testflight", "texto": "Primera compilación firmada en TestFlight (com.bitacora.app)", "hecho": false, "quien": "Claude" },
+        { "id": "t-testflight-externa", "texto": "Prueba externa de TestFlight (Apple la revisa antes, en un día más o menos)", "hecho": false, "quien": "Claude" },
+        { "id": "t-cerrada", "texto": "Google: abrir la prueba cerrada con las 12 personas. Día 0 de 14", "hecho": false, "quien": "Alejandro" },
+        { "id": "t-cerrada-fin", "texto": "Google: 14 días seguidos con las 12 personas (si una se va, la cuenta empieza otra vez)", "hecho": false, "quien": "Alejandro" },
+        { "id": "t-fichas", "texto": "Rellenar las fichas: categoría Productividad, edades, etiquetas de privacidad, seguridad de los datos (Google), anuncios: no", "hecho": false, "quien": "Claude" }
+      ]
+    },
+    {
+      "id": "f4",
+      "titulo": "publicar en el App Store.",
+      "plazo": "hacia el 8-15 de enero",
+      "items": [
+        { "id": "i-enviar", "texto": "Enviar a revisión con la cuenta de prueba en las notas", "hecho": false, "quien": "Claude" },
+        { "id": "i-precio", "texto": "Precio 0,99 € en todos los países y disponibilidad", "hecho": false, "quien": "Alejandro" },
+        { "id": "i-publicada", "texto": "Publicada en el App Store", "hecho": false, "quien": "" }
+      ]
+    },
+    {
+      "id": "f5",
+      "titulo": "publicar en Google Play.",
+      "plazo": "hacia el 18 de enero - 1 de febrero",
+      "items": [
+        { "id": "g-produccion", "texto": "Pedir acceso a producción (cuestionario sobre la prueba cerrada)", "hecho": false, "quien": "Alejandro" },
+        { "id": "g-revision", "texto": "Revisión de Google, hasta unos 7 días en cuentas nuevas", "hecho": false, "quien": "" },
+        { "id": "g-publicada", "texto": "Publicada en Google Play", "hecho": false, "quien": "" }
+      ]
+    },
+    {
+      "id": "f6",
+      "titulo": "pulir antes de enseñarla.",
+      "plazo": "en paralelo, hasta el envío",
+      "items": [
+        { "id": "u-estilo", "texto": "Aplicar la guía de estilo STOIC (color suave, tarjetas, tipografía) a la app de iPhone", "hecho": false, "quien": "Claude" },
+        { "id": "u-beta", "texto": "Quitar «β» y lo que suene a prueba: nombres, insignias, modo desarrollador fuera de la vista", "hecho": false, "quien": "Claude" },
+        { "id": "u-primera-vez", "texto": "Primera vez en la app: crear cuenta, bienvenida y semana de ejemplo sin pasos de pago", "hecho": false, "quien": "Claude" },
+        { "id": "u-logo", "texto": "El logo de Inicio es el icono elegido (3.6.1)", "hecho": true, "quien": "Claude" },
+        { "id": "u-accesibilidad", "texto": "Repaso de accesibilidad: VoiceOver, tamaño de letra grande y contraste en modo oscuro", "hecho": false, "quien": "Claude" },
+        { "id": "u-fallos", "texto": "Sin cierres ni pantallas en blanco en una semana de uso real en el iPhone", "hecho": false, "quien": "Alejandro" },
+        { "id": "u-sin-conexion", "texto": "Probar sin conexión y con la red lenta (metro, avión)", "hecho": false, "quien": "Alejandro" }
+      ]
+    }
+  ],
+  "despues": [
+    { "id": "x-siri", "texto": "Siri: «Oye Siri, apunta en Bitácora…»", "detalle": "Lo más sencillo: un App Intent con una frase de texto que llama a la función entrada con el token siri (ya existe y pasa por apuntar). Sale solo en Atajos y en Siri, sin configurar nada. Para preguntar («¿qué tengo mañana?», «¿cuánto llevo gastado?»): otro App Intent que manda la pregunta a una función nueva que lee los datos de la cuenta y responde con la API de Claude. Siri lee la respuesta. Cuesta unos céntimos por pregunta y necesita una clave de API.", "hecho": false },
+    { "id": "x-metricas", "texto": "Métricas exactas: usuarios activos, compras y uso de cada apartado", "detalle": "Activos por día, semana y mes con la tabla actividad (marcar_actividad, una vez al día por cuenta), separando web, PWA, iPhone y Android. Compras con la API de App Store Connect (Sales and Trends) y los informes de Play Console, que se traen al pulso una vez al día. Uso por apartado con GoatCounter, como ahora, más el origen (web o app). Todo sin datos personales.", "hecho": false },
+    { "id": "x-promo", "texto": "Códigos de descarga gratis para socios fundadores y primeros usuarios", "detalle": "Apple da hasta 100 códigos por versión para apps de pago; Google también tiene códigos promocionales.", "hecho": false }
+  ]
+}
