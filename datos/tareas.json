@@ -1,8 +1,8 @@
 {
- "actualizado": "2026-11-04T20:57:39+01:00",
+ "actualizado": "2026-12-10T14:00:07+01:00",
  "sesion": {
   "estado": "esperando",
-  "titulo": "esperando a Alejandro"
+  "titulo": "inventario del conector y capturas de STOIC"
  },
  "en_curso": [
   {
@@ -179,6 +179,13 @@
    "detalle": "falta pulsar «revisar con claude.» para volcar los meses del correo",
    "estado": "esperando",
    "cuando": "2026-11-04T20:57:39+01:00"
+  },
+  {
+   "id": "inventario-conector",
+   "titulo": "Ampliar el conector",
+   "detalle": "Aprobar el inventario y pasar capturas de STOIC",
+   "estado": "esperando",
+   "cuando": "2026-12-10T14:00:07+01:00"
   }
  ],
  "pendientes": [
@@ -432,6 +439,14 @@
   }
  ],
  "registro": [
+  {
+   "hora": "2026-12-10T14:00:07+01:00",
+   "texto": "te espera: Ampliar el conector"
+  },
+  {
+   "hora": "2026-12-10T14:00:07+01:00",
+   "texto": "Cumpleaños sin año en conector, web e iPhone; logo de Inicio = icono elegido (3.6.1); plan de lanzamiento en la pestaña lanzamiento."
+  },
   {
    "hora": "2026-11-04T20:57:39+01:00",
    "texto": "te espera: Ficha de inversión y correo de MyInvestor"
@@ -743,14 +758,6 @@
   {
    "hora": "2026-10-23T16:52:51+02:00",
    "texto": "empiezo: Enterarte de los fallos que ven los usuarios"
-  },
-  {
-   "hora": "2026-10-23T16:50:08+02:00",
-   "texto": "«en qué se va»: vuelve la barra de presupuesto por categoría"
-  },
-  {
-   "hora": "2026-10-23T16:46:25+02:00",
-   "texto": "primer día con semana de ejemplo publicado; nueva sugerencia en su lugar"
   }
  ],
  "sugerencias": [
