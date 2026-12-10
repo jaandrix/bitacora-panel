@@ -171,7 +171,7 @@
         {
           "id": "p-cuenta-revision",
           "texto": "Cuenta de prueba con la semana de ejemplo para los revisores de Apple y Google",
-          "hecho": false,
+          "hecho": true,
           "quien": "Claude"
         },
         {
