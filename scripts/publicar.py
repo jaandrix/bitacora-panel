@@ -4,6 +4,7 @@
   python scripts/publicar.py ID              # enseña el borrador y cómo aprobarlo; no publica
   python scripts/publicar.py ID --seco       # prueba en seco: comprueba todo y enseña lo que haría, sin red
   python scripts/publicar.py ID --si         # «sí» a ESTE borrador: lo publica ahora
+  python scripts/publicar.py ID --si --esperar   # «sí», pero lo publica a la hora del borrador (deja la ventana abierta)
   python scripts/publicar.py ID --si --url https://…   # si el archivo ya está en una URL pública
 
 Cómo publica (API de Instagram con inicio de sesión de Instagram, permiso instagram_business_content_publish):
@@ -100,7 +101,7 @@ def comprobar(b):
         malos.append(f'falta el archivo borradores/{b.get("archivo")}')
     elif B.sha256(archivo) != b.get('sha256'):
         malos.append('el archivo ha cambiado desde que se creó el borrador: vuelve a crearlo para aprobar lo que se va a publicar')
-    if not b.get('fuente', {}).get('autor') or '[AUTOR]' in b.get('pie', ''):
+    if b.get('origen') != 'propio' and (not b.get('fuente', {}).get('autor') or '[AUTOR]' in b.get('pie', '')):
         malos.append('el pie no cita al autor original (vuelve a crearlo con --autor)')
     if len(b.get('pie', '')) > MAX_PIE:
         malos.append(f'el pie pasa de {MAX_PIE} caracteres')
@@ -114,7 +115,8 @@ def comprobar(b):
 def resumen(b):
     print(f'Borrador {b["id"]} · {b["tipo"]} · {b["estado"]}')
     print(f'  archivo: borradores/{b["archivo"]}')
-    print(f'  fuente:  {b["fuente"]["url"]} (autor: {b["fuente"].get("autor") or "?"})')
+    f = b['fuente']
+    print(f'  fuente:  meme propio, {f.get("archivo")}' if b.get('origen') == 'propio' else f'  fuente:  {f["url"]} (autor: {f.get("autor") or "?"})')
     print(f'  hora:    {b["hora_propuesta"]} ({b.get("motivo_hora", "")})')
     print('  pie:\n    ' + b['pie'].replace('\n', '\n    '))
 
@@ -167,7 +169,7 @@ def publicar(ruta_json, b, url_publica=None):
     instagram.juntar([{
         'id': media_id, 'fecha': fecha.strftime('%Y-%m-%d %H:%M'), 'tipo': b['tipo'], 'tema': b.get('tema') or instagram.tema_de(b['pie']),
         'original': 'si', 'texto': b['pie'].replace('\r', ' '), 'enlace': m.get('permalink', ''),
-        'duracion_s': b.get('duracion_s', ''), 'notas': f'borrador {b["id"]}; editado de @{f["autor"]} ({f["plataforma"]}) {f["url"]}',
+        'duracion_s': b.get('duracion_s', ''), 'notas': f'borrador {b["id"]}; ' + (f'propio, {f.get("archivo")}' if b.get('origen') == 'propio' else f'editado de @{f["autor"]} ({f["plataforma"]}) {f["url"]}'),
     }])
     b.update(estado='publicado', publicado=fecha.strftime('%Y-%m-%d %H:%M'), media_id=media_id, permalink=m.get('permalink'))
     ruta_json.write_text(json.dumps(b, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
@@ -196,6 +198,7 @@ def main():
     g.add_argument('--si', action='store_true', help='aprobación explícita de ESTE borrador: publicarlo ahora')
     g.add_argument('--seco', action='store_true', help='prueba en seco, sin red')
     ap.add_argument('--url', help='URL pública del archivo, si ya está subido')
+    ap.add_argument('--esperar', action='store_true', help='con --si: esperar a la hora del borrador y publicarlo entonces')
     a = ap.parse_args()
     if not a.id:
         return listar()
@@ -213,6 +216,19 @@ def main():
         return
     if a.url and not a.url.startswith('https://'):
         sys.exit('--url tiene que ser https://')
+    if not os.environ.get('IG_TOKEN'):
+        publicar(ruta, b, a.url)  # se para con el aviso del token antes de esperar
+    if a.esperar:
+        hora = datetime.strptime(b['hora_propuesta'], '%Y-%m-%d %H:%M')
+        falta = (hora - B.ahora_madrid()).total_seconds()
+        if falta > 0:
+            print(f'Esperando a las {b["hora_propuesta"]} (hora de Madrid) para publicarlo; deja esta ventana abierta…')
+            while (hora - B.ahora_madrid()).total_seconds() > 0:
+                time.sleep(min(60, max(1, (hora - B.ahora_madrid()).total_seconds())))
+        ruta, b = cargar(b['id'])  # por si ha cambiado mientras tanto
+        malos = comprobar(b)
+        if malos:
+            sys.exit('No se publica:\n  - ' + '\n  - '.join(malos))
     publicar(ruta, b, a.url)
 
 

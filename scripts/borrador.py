@@ -14,16 +14,25 @@ Qué hace:
      y de los otros borradores pendientes.
   4. Deja borradores/<id>.mp4|.jpg y borradores/<id>.json. Las carpetas borradores/ y descargas/ no se suben al repo.
 
+Memes propios, tal cual (sin rótulo ni montaje, mismas proporciones):
+  python scripts/borrador.py carpeta                      # un borrador por cada archivo nuevo de la carpeta de memes
+  python scripts/borrador.py carpeta --pie "texto" --hora "2026-12-03 21:00"
+  La carpeta es C:\\Users\\jandr\\Downloads\\memes (o la variable MEMES_CARPETA, o --dir). Las fotos se pasan a JPEG
+  (la API no admite PNG) con los mismos píxeles; solo si la proporción se sale de lo que acepta el feed
+  (de 4:5 a 1,91:1) se añaden bandas blancas, sin recortar ni deformar. Los vídeos mp4 se copian sin tocar.
+
 Necesita yt-dlp y ffmpeg en el PATH (o yt-dlp como módulo de Python) y Pillow.
 """
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 import urllib.parse
 from datetime import datetime, timedelta, timezone
@@ -404,6 +413,117 @@ def redactar_pie(idea, autor, plataforma, url, tema):
     return f'{idea}\n\n📌 Original de {quien}: {url}\n\n{etiquetas}'
 
 
+# ------------------------------------------------------------ memes propios, tal cual
+CARPETA_MEMES = Path(os.environ.get('MEMES_CARPETA') or Path.home() / 'Downloads' / 'memes')
+RATIO_MIN, RATIO_MAX = 0.8, 1.91  # proporciones (ancho / alto) que acepta el feed para fotos
+
+
+def foto_tal_cual(origen, destino):
+    """JPEG con los mismos píxeles; bandas blancas solo si la proporción no cabe en el feed. Devuelve medidas y avisos."""
+    from PIL import Image
+    im = abrir_foto_rgba(origen)
+    avisos = []
+    w, h = im.size
+    if w / h > RATIO_MAX:
+        nh = round(w / RATIO_MAX)
+        avisos.append(f'proporción {w}x{h} demasiado apaisada para el feed: bandas blancas arriba y abajo')
+        lienzo = Image.new('RGB', (w, nh), 'white'); lienzo.paste(im, (0, (nh - h) // 2)); im = lienzo
+    elif w / h < RATIO_MIN:
+        nw = round(h * RATIO_MIN)
+        avisos.append(f'proporción {w}x{h} demasiado alta para el feed: bandas blancas a los lados')
+        lienzo = Image.new('RGB', (nw, h), 'white'); lienzo.paste(im, ((nw - w) // 2, 0)); im = lienzo
+    if im.width < 320:
+        avisos.append(f'solo mide {im.width} px de ancho; Instagram pide 320 como mínimo y se ha ampliado sin cambiar la proporción')
+        im = im.resize((320, round(im.height * 320 / im.width)), Image.LANCZOS)
+    elif im.width < 1080:
+        avisos.append(f'mide {im.width}x{im.height}: Instagram lo enseña a 1080 de ancho, así que se verá algo borroso')
+    im.save(destino, 'JPEG', quality=95, optimize=True)  # sin EXIF ni XMP
+    return {'ancho': im.width, 'alto': im.height}, avisos
+
+
+def abrir_foto_rgba(ruta):
+    """Como abrir_foto, pero las transparencias quedan sobre blanco (no sobre negro)."""
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = 50_000_000
+    try:
+        with Image.open(ruta) as im:
+            im.verify()
+        im = Image.open(ruta)
+        im.load()
+    except Exception as e:
+        sys.exit(f'La foto no se puede leer: {limpio(str(e), 200)}')
+    if im.mode in ('RGBA', 'LA', 'P'):
+        im = im.convert('RGBA')
+        fondo = Image.new('RGB', im.size, 'white')
+        fondo.paste(im, mask=im.getchannel('A'))
+        return fondo
+    return im.convert('RGB')
+
+
+def video_tal_cual(origen, destino):
+    datos = sondear_video(origen)
+    if datos['duracion'] and datos['duracion'] < 3:
+        sys.exit(f'{origen.name}: dura menos de 3 s y Instagram no lo acepta como reel.')
+    if origen.suffix.lower() == '.mp4':
+        shutil.copyfile(origen, destino)
+    else:  # otro contenedor: se recodifica con el mismo tamaño
+        r = subprocess.run(['ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-protocol_whitelist', 'file',
+                            '-i', str(origen), '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
+                            '-movflags', '+faststart', '-map_metadata', '-1', str(destino)], capture_output=True, text=True,
+                           encoding='utf-8', errors='replace')
+        if r.returncode != 0:
+            sys.exit(f'ffmpeg falló: {limpio(r.stderr, 400)}')
+    return {'ancho': datos['ancho'], 'alto': datos['alto'], 'duracion_s': round(datos['duracion'], 1)}, []
+
+
+def main_carpeta():
+    ap = argparse.ArgumentParser(prog='borrador.py carpeta', description='Borradores tal cual desde la carpeta de memes (no publica nada).')
+    ap.add_argument('--dir', default=str(CARPETA_MEMES), help='carpeta de los memes')
+    ap.add_argument('--pie', default='', help='texto del pie (se añaden las etiquetas)')
+    ap.add_argument('--hora', help='hora para el primero, «AAAA-MM-DD HH:MM» (Madrid); los demás, la propuesta')
+    a = ap.parse_args(sys.argv[2:])
+    carpeta = Path(a.dir)
+    if not carpeta.is_dir():
+        sys.exit(f'No existe la carpeta {carpeta}')
+    hechos = {b.get('fuente', {}).get('sha256_origen') for b in leer_borradores()}
+    nuevos = [p for p in sorted(carpeta.iterdir(), key=lambda p: p.stat().st_mtime)
+              if p.is_file() and not p.is_symlink() and p.suffix.lower() in EXT_VIDEO | EXT_FOTO and sha256(p) not in hechos]
+    if not nuevos:
+        print(f'No hay memes nuevos en {carpeta}.')
+        return
+    BORRADORES.mkdir(exist_ok=True)
+    pie_txt = limpio(a.pie, 2000)
+    for i, origen in enumerate(nuevos):
+        creado = ahora_madrid()
+        bid = f'{creado:%Y%m%d-%H%M%S}-propio{i + 1}'
+        es_video = origen.suffix.lower() in EXT_VIDEO
+        destino = BORRADORES / f'{bid}.{"mp4" if es_video else "jpg"}'
+        medidas, avisos = (video_tal_cual if es_video else foto_tal_cual)(origen, destino)
+        tema = instagram.tema_de(f'{pie_txt} {origen.stem}')
+        etiquetas = ' '.join(dict.fromkeys(['#memes', '#humor', HASHTAGS.get(tema, '#humor')]))
+        if a.hora and i == 0:
+            hora, motivo = datetime.strptime(a.hora, '%Y-%m-%d %H:%M'), 'elegida a mano'
+        else:
+            hora, motivo = proponer_hora(bid)
+        b = {
+            'id': bid, 'estado': 'pendiente', 'origen': 'propio', 'creado': madrid_iso(creado.replace(microsecond=0)),
+            'tipo': 'reel' if es_video else 'foto', 'archivo': destino.name, 'sha256': sha256(destino), **medidas,
+            'fuente': {'carpeta': str(carpeta), 'archivo': origen.name, 'sha256_origen': sha256(origen), 'autor': 'propio', 'plataforma': 'propio'},
+            'idea': pie_txt or origen.stem, 'rotulo': '', 'tema': tema, 'edicion': ['tal cual (meme propio)'],
+            'pie': f'{pie_txt}\n\n{etiquetas}' if pie_txt else etiquetas,
+            'hora_propuesta': hora.strftime('%Y-%m-%d %H:%M'), 'hora_iso': madrid_iso(hora), 'motivo_hora': motivo, 'avisos': avisos,
+        }
+        (BORRADORES / f'{bid}.json').write_text(json.dumps(b, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+        print(f'\nBorrador {bid} ({b["tipo"]}, tal cual) de {origen.name}')
+        print(f'  archivo: borradores/{destino.name} ({medidas["ancho"]}x{medidas["alto"]})')
+        print(f'  hora:    {b["hora_propuesta"]} ({motivo})')
+        print('  pie:\n    ' + b['pie'].replace('\n', '\n    '))
+        for x in avisos:
+            print('  AVISO:', x)
+        print(f'  Si te vale, di «sí» a este borrador: python scripts/publicar.py {bid} --si')
+        time.sleep(1)  # identificadores distintos
+
+
 def main():
     ap = argparse.ArgumentParser(description='Crea un borrador editado para Instagram (no publica nada).')
     ap.add_argument('url', help='enlace de X, Instagram o TikTok')
@@ -482,4 +602,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    main_carpeta() if sys.argv[1:2] == ['carpeta'] else main()

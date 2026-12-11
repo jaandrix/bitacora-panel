@@ -408,7 +408,7 @@
           "texto": "Quitar todo rastro de Stripe y de pagos en la web: código, textos y landing",
           "hecho": true,
           "quien": "Claude",
-          "detalle": "Hecho en la web y en el repo (commit 7c1bfa8). Faltan por quitar las funciones ya desplegadas en Supabase y la clave de Stripe (con tu sí)."
+          "detalle": "Hecho en la web y el repo (7c1bfa8 y bbdfa5d): sin Stripe, planes, prueba, socios fundadores ni códigos de regalo. En el iPhone, en la próxima IPA. Faltan, con tu sí: quitar de Supabase las funciones desplegadas, la clave de Stripe y las tablas suscripciones y códigos de regalo."
         },
         {
           "id": "w-landing-separada",

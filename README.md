@@ -17,6 +17,8 @@ Desde abril de 2026 Instagram deja de recomendar a las cuentas que sobre todo re
 2. **Revisar**: mira el archivo y el pie. `python scripts/publicar.py` lista los borradores; `python scripts/publicar.py ID --seco` lo comprueba todo sin tocar la red.
 3. **Publicar**, solo tras decir «sí» a ese borrador concreto, a la hora propuesta (la API publica en el momento): `python scripts/publicar.py ID --si`. Sube el archivo a una URL temporal (litterbox.catbox.moe, 1 h; o `--url` si ya está subido), crea el contenedor, lo publica y lo añade a `datos/instagram/publicaciones.csv` con `original=si`. Después, sube ese CSV con git. Si el archivo cambió desde el borrador, o ya se publicó, se niega.
 
+**Memes propios, tal cual**: guárdalos en `C:\Users\jandr\Downloads\memes` y ejecuta `python scripts/borrador.py carpeta [--pie "texto"] [--hora "AAAA-MM-DD HH:MM"]`. Crea un borrador por cada archivo nuevo sin rótulo ni montaje y con las mismas proporciones. Las fotos pasan a JPEG con los mismos píxeles, porque la API no admite PNG. Solo si la proporción no cabe en el feed (de 4:5 a 1,91:1) se añaden bandas blancas, sin recortar. Los mp4 se copian tal cual. Para publicarlo a su hora, deja abierta la terminal con `python scripts/publicar.py ID --si --esperar`.
+
 Requisitos: `pip install -U yt-dlp pillow` y ffmpeg en el PATH. El token va solo en la terminal (`$env:IG_TOKEN = "…"`), nunca en el repo; sin él `publicar.py` se para con un aviso. Necesita cuenta profesional y una app de Meta con `instagram_business_content_publish`. `borradores/` y `descargas/` no se suben (están en `.gitignore`), porque el repo y la web son públicos.
 
 ## Tareas
