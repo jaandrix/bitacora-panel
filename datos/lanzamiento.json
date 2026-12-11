@@ -1,5 +1,5 @@
 {
-  "actualizado": "2026-12-10",
+  "actualizado": "2026-12-11",
   "inicio": "2027-01-01",
   "resumen": "Bitácora en el App Store y en Google Play. Móvil: 0,99 € de pago único en las dos tiendas. Ordenador (la web): gratis y con todo. Las casillas las marca Claude con scripts/lanzamiento.py al terminar cada cosa.",
   "costes": [
@@ -395,6 +395,81 @@
           "texto": "Probar sin conexión y con la red lenta (metro, avión)",
           "hecho": false,
           "quien": "Alejandro"
+        }
+      ]
+    },
+    {
+      "id": "web",
+      "titulo": "landing y web.",
+      "plazo": "antes del lanzamiento",
+      "items": [
+        {
+          "id": "w-sin-stripe",
+          "texto": "Quitar todo rastro de Stripe y de pagos en la web: código, textos y landing",
+          "hecho": false,
+          "quien": "Claude",
+          "detalle": "Antes, decidir qué pasa con las cuentas legado y las de socio fundador que ya existen."
+        },
+        {
+          "id": "w-landing-separada",
+          "texto": "Decidir: ¿separar la landing de la app de escritorio? ¿app de escritorio descargable (.exe)?",
+          "hecho": false,
+          "quien": "Alejandro",
+          "detalle": "Recomendación razonada pendiente: firma de código, SmartScreen, PWA instalable, Tauri, Electron, Microsoft Store."
+        },
+        {
+          "id": "w-landing-2027",
+          "texto": "Landing: «lanzamiento próximo en 2027 de la app para iOS y Android» y capturas nuevas de iPhone y ordenador",
+          "hecho": false,
+          "quien": "Claude"
+        },
+        {
+          "id": "w-conector-explicar",
+          "texto": "Explicar mejor el conector con IA: qué hace y que no hace falta una IA de pago",
+          "hecho": false,
+          "quien": "Claude"
+        },
+        {
+          "id": "w-conector-permisos",
+          "texto": "Elegir a qué apartados accede la IA conectada (por ejemplo, sin finanzas) y explicárselo al usuario",
+          "hecho": false,
+          "quien": "Claude"
+        },
+        {
+          "id": "w-capturas-color",
+          "texto": "Dar más color a las capturas de la landing (enseñar maqueta antes)",
+          "hecho": false,
+          "quien": "Claude"
+        },
+        {
+          "id": "w-sin-rejilla",
+          "texto": "Quitar la rejilla de fondo de la landing y buscar alternativa (enseñar maqueta antes)",
+          "hecho": false,
+          "quien": "Claude"
+        },
+        {
+          "id": "w-landing-tiendas",
+          "texto": "Landing para cuando haya app: enlaces a las tiendas y qué gana quien la compra",
+          "hecho": false,
+          "quien": "Claude"
+        },
+        {
+          "id": "u-mas-usados",
+          "texto": "«más usados.» en vertical, pastillas iguales y centradas (app de iPhone)",
+          "hecho": true,
+          "quien": "Claude"
+        },
+        {
+          "id": "u-categorias-eventos",
+          "texto": "Recuperar categorías de eventos con su símbolo en la app de iPhone",
+          "hecho": true,
+          "quien": "Claude"
+        },
+        {
+          "id": "g-android-nativa",
+          "texto": "App de Android nativa (Kotlin) parecida a la de iPhone: base hecha, faltan los bloques de android/PLAN.md",
+          "hecho": false,
+          "quien": "Claude"
         }
       ]
     }
