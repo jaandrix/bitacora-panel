@@ -406,16 +406,15 @@
         {
           "id": "w-sin-stripe",
           "texto": "Quitar todo rastro de Stripe y de pagos en la web: código, textos y landing",
-          "hecho": false,
+          "hecho": true,
           "quien": "Claude",
-          "detalle": "Antes, decidir qué pasa con las cuentas legado y las de socio fundador que ya existen."
+          "detalle": "Hecho en la web y en el repo (commit 7c1bfa8). Faltan por quitar las funciones ya desplegadas en Supabase y la clave de Stripe (con tu sí)."
         },
         {
           "id": "w-landing-separada",
-          "texto": "Decidir: ¿separar la landing de la app de escritorio? ¿app de escritorio descargable (.exe)?",
+          "texto": "Decidir si la landing va aparte de la app (appbitacora.es portada y la app en /app)",
           "hecho": false,
-          "quien": "Alejandro",
-          "detalle": "Recomendación razonada pendiente: firma de código, SmartScreen, PWA instalable, Tauri, Electron, Microsoft Store."
+          "quien": "Alejandro"
         },
         {
           "id": "w-landing-2027",
@@ -468,6 +467,52 @@
         {
           "id": "g-android-nativa",
           "texto": "App de Android nativa (Kotlin) parecida a la de iPhone: base hecha, faltan los bloques de android/PLAN.md",
+          "hecho": false,
+          "quien": "Claude"
+        }
+      ]
+    },
+    {
+      "id": "escritorio",
+      "titulo": "app de escritorio (.exe).",
+      "plazo": "después del móvil",
+      "items": [
+        {
+          "id": "x-elegir",
+          "texto": "Elegir cómo hacer el .exe: Tauri o Electron, y cómo se reparte (Microsoft Store, descarga directa o las dos)",
+          "hecho": false,
+          "quien": "Alejandro",
+          "detalle": "Tauri: instalador de 5-10 MB, poca memoria; usa el WebView2 que ya trae Windows 10/11. Electron: 80-150 MB y más memoria, pero lleva su propio Chrome (se ve igual en todos los equipos). Recomendado: Tauri."
+        },
+        {
+          "id": "x-firma",
+          "texto": "Firma de código para que Windows no avise («Windows protegió tu PC»)",
+          "hecho": false,
+          "quien": "Alejandro",
+          "detalle": "Sin firmar, SmartScreen avisa siempre. Opciones: Microsoft Store (Microsoft firma el paquete, sin coste y sin aviso); Azure Trusted Signing (unos 10 $/mes, comprobar si admite particulares en España); certificado OV de una CA (unos 200-400 € al año, el aviso tarda semanas en irse mientras gana reputación)."
+        },
+        {
+          "id": "x-store",
+          "texto": "Cuenta de desarrollador de Microsoft Store y ficha de Bitácora",
+          "hecho": false,
+          "quien": "Alejandro",
+          "detalle": "Para particulares el alta es gratis desde 2024. La Store instala, firma y actualiza sola: es el canal que más confianza da."
+        },
+        {
+          "id": "x-app",
+          "texto": "App de escritorio con Tauri sobre la web: ventana propia, icono, inicio de sesión guardado, sin conexión y avisos de Windows",
+          "hecho": false,
+          "quien": "Claude"
+        },
+        {
+          "id": "x-actualizar",
+          "texto": "Actualizaciones automáticas firmadas (Store, o el actualizador de Tauri con GitHub Releases para la descarga directa)",
+          "hecho": false,
+          "quien": "Claude"
+        },
+        {
+          "id": "x-probar",
+          "texto": "Probar en Windows 10 y 11 limpios: instalación sin avisos, arranque, memoria, sin conexión y desinstalación",
           "hecho": false,
           "quien": "Claude"
         }
