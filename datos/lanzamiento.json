@@ -136,7 +136,8 @@
           "id": "p-precios-landing",
           "texto": "Portada y guías: quitar los precios de la suscripción y explicar «web gratis, app 0,99 €»",
           "hecho": false,
-          "quien": "Claude"
+          "quien": "Claude",
+          "detalle": "Decidido el 11-12: 0,99 € de pago único en el App Store y en Google Play; la web sigue gratis y con todo, compres o no la app."
         },
         {
           "id": "p-cifrado",
@@ -160,7 +161,8 @@
           "id": "p-legal",
           "texto": "Política de privacidad y condiciones al día con el pago en las tiendas (legal.html)",
           "hecho": true,
-          "quien": "Claude"
+          "quien": "Claude",
+          "detalle": "11-12: la privacidad ya no menciona pagos de Bitácora; las compras las cobran y gestionan Apple y Google."
         },
         {
           "id": "p-soporte",
@@ -412,9 +414,10 @@
         },
         {
           "id": "w-landing-separada",
-          "texto": "Decidir si la landing va aparte de la app (appbitacora.es portada y la app en /app)",
-          "hecho": false,
-          "quien": "Alejandro"
+          "texto": "Landing aparte de la app: appbitacora.es portada y la app en /app",
+          "hecho": true,
+          "quien": "Alejandro",
+          "detalle": "Hecho el 11-12 (7a6daf6). Quien tiene sesión, la app instalada y los enlaces de la app (?despensa=, ?semana, cambiar la contraseña) van solos a /app/; ?perfil=, ?amigo= y ?ref= se quedan en la portada."
         },
         {
           "id": "w-landing-2027",
@@ -474,7 +477,7 @@
     },
     {
       "id": "escritorio",
-      "titulo": "app de escritorio (.exe).",
+      "titulo": "app de escritorio (.exe), más adelante.",
       "plazo": "después del móvil",
       "items": [
         {
@@ -482,7 +485,7 @@
           "texto": "Elegir cómo hacer el .exe: Tauri o Electron, y cómo se reparte (Microsoft Store, descarga directa o las dos)",
           "hecho": false,
           "quien": "Alejandro",
-          "detalle": "Tauri: instalador de 5-10 MB, poca memoria; usa el WebView2 que ya trae Windows 10/11. Electron: 80-150 MB y más memoria, pero lleva su propio Chrome (se ve igual en todos los equipos). Recomendado: Tauri."
+          "detalle": "Tauri: instalador de 5-10 MB, poca memoria; usa el WebView2 que ya trae Windows 10/11. Electron: 80-150 MB y más memoria, pero lleva su propio Chrome (se ve igual en todos los equipos). Recomendado: Tauri. Aparcado el 11-12: el .exe queda para más adelante."
         },
         {
           "id": "x-firma",
