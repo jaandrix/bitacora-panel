@@ -1,6 +1,8 @@
 {
  "cuenta": "yoursimper",
- "ultima_sync": "2026-12-13T23:01:02+00:00",
+ "ultima_sync": "2026-12-14T05:11:33+00:00",
  "publicaciones": 2296,
- "avisos": []
+ "avisos": [
+  "cuenta 2026-12-13: An unexpected error has occurred. Please retry your request later. (code 2, type OAuthException; HTTP 500)"
+ ]
 }
