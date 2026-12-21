@@ -1,9 +1,9 @@
 {
  "edad": {
   "13-17": 7,
-  "18-24": 1432,
-  "25-34": 1471,
-  "35-44": 267,
+  "18-24": 1431,
+  "25-34": 1469,
+  "35-44": 268,
   "45-54": 77,
   "55-64": 19,
   "65+": 38
@@ -15,8 +15,8 @@
   "San Cristóbal de La Laguna, Islas Canarias": 18,
   "Barcelona, Cataluña": 112,
   "Terrassa, Cataluña": 18,
-  "Alcalá de Henares, Comunidad de Madrid": 14,
   "Salamanca, Castilla y Leon": 14,
+  "Alcalá de Henares, Comunidad de Madrid": 14,
   "Vigo, Galicia": 13,
   "Palma de Mallorca, Balearic Islands": 21,
   "Montevideo, Montevideo Department": 10,
@@ -52,7 +52,7 @@
   "L'Hospitalet de Llobregat, Cataluña": 10,
   "Medellín, Antioquia": 14,
   "Murcia, Region of Murcia": 31,
-  "San Vicente del Raspeig, Comunidad Valenciana": 11,
+  "San Vicente del Raspeig, Comunidad Valenciana": 10,
   "Oviedo, Principality of Asturias": 13
  },
  "paises": {
@@ -62,12 +62,13 @@
   "RU": 2,
   "BE": 4,
   "PT": 4,
-  "TZ": 1,
+  "JP": 1,
   "HN": 10,
   "DK": 4,
   "PY": 26,
   "DO": 9,
   "FR": 8,
+  "LY": 1,
   "BO": 5,
   "BR": 4,
   "SE": 2,
@@ -77,7 +78,6 @@
   "CA": 5,
   "EC": 16,
   "US": 46,
-  "IL": 1,
   "SV": 11,
   "UY": 20,
   "IN": 1,
@@ -90,21 +90,21 @@
   "MX": 121,
   "CO": 94,
   "GT": 7,
-  "ES": 2248,
+  "ES": 2246,
   "CR": 14,
   "VE": 35,
   "PA": 11,
   "AR": 285,
   "CU": 5,
   "PE": 34,
-  "CZ": 1,
   "NG": 4,
+  "NI": 1,
   "PL": 3,
   "NL": 7
  },
  "genero": {
   "F": 317,
-  "M": 2006,
+  "M": 2004,
   "U": 988
  },
  "resumen_90": {
@@ -116,7 +116,7 @@
   "no_seguidores": "70.6%",
   "visitas_perfil": 103
  },
- "actualizado": "2026-12-21T16:00:52+00:00",
+ "actualizado": "2026-12-21T22:10:50+00:00",
  "interaccion_edad": {
   "13-17": 25,
   "18-24": 972,
